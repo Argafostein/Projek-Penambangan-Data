@@ -1,0 +1,104 @@
+{
+  "run_id": "run-a1e7d0d615",
+  "log_generation_id": 1,
+  "executed_at": "2026-12-06T10:25:20Z",
+  "dataset_name": "Sepsis Cases - Event Log.xes.gz",
+  "log_fingerprint": "3e645af14a28c61b7defc1e463fac1b17faeffbb1977ef0dcf66af94c8a2625a",
+  "scope_label": "Full Log",
+  "preprocessing_policy": "Full event log tanpa filtering lifecycle, tanpa sampling, dan tanpa penghapusan aktivitas langka; urutan event deterministik berdasarkan (case_id, timestamp UTC, position asli XES) menggunakan stable mergesort; diformat melalui pm4py.format_dataframe().",
+  "n_cases": 1050,
+  "n_events": 15214,
+  "n_activities": 16,
+  "algorithm_key": "alpha",
+  "algorithm_name": "Alpha Miner",
+  "parameters": {
+    "preset": "default"
+  },
+  "pm4py_version": "2.7.23.15",
+  "discovery_time_s": 0.15429009997751564,
+  "discovery_success": true,
+  "model_summary": {
+    "n_places": 6,
+    "n_transitions": 16,
+    "n_visible_transitions": 16,
+    "n_silent_transitions": 0,
+    "n_arcs": 34,
+    "initial_marking": "{start: 1}",
+    "final_marking": "{end: 1}"
+  },
+  "evaluation": {
+    "evaluated_at": "2026-12-06T10:25:39Z",
+    "overall_status": "Evaluation Completed",
+    "soundness": {
+      "pm4py_function": "pm4py.check_soundness(net, im, fm)",
+      "status": "Not Sound",
+      "is_sound": false,
+      "raw_return_type": "tuple",
+      "na_reason": "",
+      "duration_s": 0.006447400024626404,
+      "diagnostic_messages": [
+        "Input is ok.",
+        "Petri Net is a not a worflow net."
+      ],
+      "diagnostics": {
+        "s_c_net": "PetriNet",
+        "diagnostic_messages": [
+          "Input is ok.",
+          "Petri Net is a not a worflow net."
+        ]
+      },
+      "interpretation": "Model berstatus Not Sound (memiliki kelemahan struktural/perilaku Workflow Net seperti tempat yang tidak tertutup S-component, deadlock, atau transisi mati). Diagnostik utama: Petri Net is a not a worflow net. Status Not Sound adalah hasil evaluasi yang sah (terutama sering terjadi pada Alpha Miner), bukan bug aplikasi."
+    },
+    "metrics": {
+      "fitness": {
+        "name": "Fitness",
+        "pm4py_function": "pm4py.fitness_token_based_replay(log, net, im, fm)['log_fitness']",
+        "parameters": "default",
+        "value": 0.26588961197193384,
+        "status": "OK",
+        "na_reason": "",
+        "duration_s": 2.071660699963104,
+        "diagnostics": {
+          "perc_fit_traces": 0.0,
+          "average_trace_fitness": 0.2940004314960967,
+          "percentage_of_fitting_traces": 0.0
+        },
+        "definition": "Kemampuan model mereproduksi perilaku yang tercatat dalam event log (menggunakan log_fitness dari token-based replay)."
+      },
+      "precision": {
+        "name": "Precision",
+        "pm4py_function": "pm4py.precision_token_based_replay(log, net, im, fm)",
+        "parameters": "default",
+        "value": 0.4426422388436003,
+        "status": "OK",
+        "na_reason": "",
+        "duration_s": 5.374820799974259,
+        "diagnostics": {},
+        "definition": "Sejauh mana model membatasi perilaku tambahan yang tidak didukung oleh event log."
+      },
+      "generalization": {
+        "name": "Generalization",
+        "pm4py_function": "pm4py.generalization_tbr(log, net, im, fm)",
+        "parameters": "default",
+        "value": 0.9131789227698267,
+        "status": "OK",
+        "na_reason": "",
+        "duration_s": 2.2306184000335634,
+        "diagnostics": {},
+        "definition": "Kemampuan model untuk tidak terlalu menyesuaikan diri hanya terhadap perilaku yang diamati, berdasarkan estimasi metrik PM4Py."
+      },
+      "simplicity": {
+        "name": "Simplicity",
+        "pm4py_function": "pm4py.simplicity_petri_net(net, im, fm)",
+        "parameters": "default",
+        "value": 0.4782608695652174,
+        "status": "OK",
+        "na_reason": "",
+        "duration_s": 0.0004984000115655363,
+        "diagnostics": {},
+        "definition": "Tingkat kesederhanaan struktur model berdasarkan metode evaluasi bawaan PM4Py."
+      }
+    },
+    "interpretation": "Ringkasan Interpretasi (Alpha Miner):\n- Correctness: Model berstatus Not Sound. Hal ini menunjukkan adanya masalah struktur/aliran token (misalnya place tidak tertutup S-component atau potensi deadlock), sehingga perilaku formal model perlu dicermati.\n- Dimensi Kualitas: Fitness=0.2659, Precision=0.4426, Generalization=0.9132, Simplicity=0.4783.\n- Trade-off Fitness vs Precision: Fitness rendah sementara precision lebih tinggi menunjukkan model terlalu kaku/ketat terhadap variasi log nyata sehingga banyak trace membutuhkan perbaikan token saat replay.\n- Generalization (0.9132) & Simplicity (0.4783): Generalization mengukur ketahanan model terhadap varian baru berdasarkan frekuensi penggunaan elemen saat replay, sedangkan simplicity mencerminkan ringkasnya jumlah place, transition, dan arc. Model dengan banyak silent transition atau percabangan paralel umumnya memiliki simplicity lebih rendah dibanding model minimalis.\n- Catatan Metodologis: Soundness memeriksa kebenaran struktural dan perilaku Workflow Net (tidak ada deadlock, livelock, dead task, atau token tersisa saat mencapai final marking). Correctness (soundness) bersifat struktural/formal pada model, berbeda dari empat metrik kualitas yang mengukur kesesuaian model terhadap event log (fitness, precision, generalization) atau kompleksitas grafik (simplicity)."
+  }
+}

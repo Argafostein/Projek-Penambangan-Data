@@ -1,0 +1,95 @@
+{
+  "run_id": "run-1f91a68cd8",
+  "log_generation_id": 1,
+  "executed_at": "2026-12-06T10:25:41Z",
+  "dataset_name": "Sepsis Cases - Event Log.xes.gz",
+  "log_fingerprint": "3e645af14a28c61b7defc1e463fac1b17faeffbb1977ef0dcf66af94c8a2625a",
+  "scope_label": "Full Log",
+  "preprocessing_policy": "Full event log tanpa filtering lifecycle, tanpa sampling, dan tanpa penghapusan aktivitas langka; urutan event deterministik berdasarkan (case_id, timestamp UTC, position asli XES) menggunakan stable mergesort; diformat melalui pm4py.format_dataframe().",
+  "n_cases": 1050,
+  "n_events": 15214,
+  "n_activities": 16,
+  "algorithm_key": "inductive",
+  "algorithm_name": "Inductive Miner",
+  "parameters": {
+    "noise_threshold": 0.0
+  },
+  "pm4py_version": "2.7.23.15",
+  "discovery_time_s": 1.1775800000177696,
+  "discovery_success": true,
+  "model_summary": {
+    "n_places": 39,
+    "n_transitions": 50,
+    "n_visible_transitions": 16,
+    "n_silent_transitions": 34,
+    "n_arcs": 116,
+    "initial_marking": "{source: 1}",
+    "final_marking": "{sink: 1}"
+  },
+  "evaluation": {
+    "evaluated_at": "2026-12-06T10:27:28Z",
+    "overall_status": "Partial Failure",
+    "soundness": {
+      "pm4py_function": "pm4py.check_soundness(net, im, fm)",
+      "status": "N/A",
+      "is_sound": null,
+      "raw_return_type": "error",
+      "na_reason": "TimeoutError: pm4py.check_soundness (Woflan) melebihi batas waktu 25 detik (kemungkinan ledakan ruang keadaan pada graf ketercapaian Petri net berparalelisme tinggi).",
+      "duration_s": 25.043318999989424,
+      "diagnostic_messages": [],
+      "diagnostics": {},
+      "interpretation": "Pemeriksaan soundness menghasilkan N/A karena pemeriksaan tidak dapat diselesaikan (TimeoutError: pm4py.check_soundness (Woflan) melebihi batas waktu 25 detik (kemungkinan ledakan ruang keadaan pada graf ketercapaian Petri net berparalelisme tinggi).). Status N/A berarti correctness formal belum terverifikasi oleh PM4Py pada eksekusi ini."
+    },
+    "metrics": {
+      "fitness": {
+        "name": "Fitness",
+        "pm4py_function": "pm4py.fitness_token_based_replay(log, net, im, fm)['log_fitness']",
+        "parameters": "default",
+        "value": 1.0,
+        "status": "OK",
+        "na_reason": "",
+        "duration_s": 4.189449900004547,
+        "diagnostics": {
+          "perc_fit_traces": 100.0,
+          "average_trace_fitness": 1.0,
+          "percentage_of_fitting_traces": 100.0
+        },
+        "definition": "Kemampuan model mereproduksi perilaku yang tercatat dalam event log (menggunakan log_fitness dari token-based replay)."
+      },
+      "precision": {
+        "name": "Precision",
+        "pm4py_function": "pm4py.precision_token_based_replay(log, net, im, fm)",
+        "parameters": "default",
+        "value": 0.25762075419340746,
+        "status": "OK",
+        "na_reason": "",
+        "duration_s": 72.87758740002755,
+        "diagnostics": {},
+        "definition": "Sejauh mana model membatasi perilaku tambahan yang tidak didukung oleh event log."
+      },
+      "generalization": {
+        "name": "Generalization",
+        "pm4py_function": "pm4py.generalization_tbr(log, net, im, fm)",
+        "parameters": "default",
+        "value": 0.9024534736155712,
+        "status": "OK",
+        "na_reason": "",
+        "duration_s": 3.778473699989263,
+        "diagnostics": {},
+        "definition": "Kemampuan model untuk tidak terlalu menyesuaikan diri hanya terhadap perilaku yang diamati, berdasarkan estimasi metrik PM4Py."
+      },
+      "simplicity": {
+        "name": "Simplicity",
+        "pm4py_function": "pm4py.simplicity_petri_net(net, im, fm)",
+        "parameters": "default",
+        "value": 0.6223776223776223,
+        "status": "OK",
+        "na_reason": "",
+        "duration_s": 0.0003114999854005873,
+        "diagnostics": {},
+        "definition": "Tingkat kesederhanaan struktur model berdasarkan metode evaluasi bawaan PM4Py."
+      }
+    },
+    "interpretation": "Ringkasan Interpretasi (Inductive Miner):\n- Correctness: Pemeriksaan soundness menghasilkan N/A (TimeoutError: pm4py.check_soundness (Woflan) melebihi batas waktu 25 detik (kemungkinan ledakan ruang keadaan pada graf ketercapaian Petri net berparalelisme tinggi).).\n- Dimensi Kualitas: Fitness=1.0000, Precision=0.2576, Generalization=0.9025, Simplicity=0.6224.\n- Trade-off Fitness vs Precision: Fitness sangat tinggi namun precision rendah menunjukkan model dapat memutar ulang hampir seluruh log, tetapi terlalu permisif (underfitting: mengizinkan banyak jalur tambahan).\n- Generalization (0.9025) & Simplicity (0.6224): Generalization mengukur ketahanan model terhadap varian baru berdasarkan frekuensi penggunaan elemen saat replay, sedangkan simplicity mencerminkan ringkasnya jumlah place, transition, dan arc. Model dengan banyak silent transition atau percabangan paralel umumnya memiliki simplicity lebih rendah dibanding model minimalis.\n- Catatan Metodologis: Soundness memeriksa kebenaran struktural dan perilaku Workflow Net (tidak ada deadlock, livelock, dead task, atau token tersisa saat mencapai final marking). Correctness (soundness) bersifat struktural/formal pada model, berbeda dari empat metrik kualitas yang mengukur kesesuaian model terhadap event log (fitness, precision, generalization) atau kompleksitas grafik (simplicity)."
+  }
+}

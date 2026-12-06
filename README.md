@@ -1,167 +1,188 @@
-# BPIC17 Event Log Analyzer — Proyek Penambangan Data Tahap 1
+# Process Mining Studio — PM4Py Desktop Analyzer
 
-**Aplikasi Desktop Analisis Event Log BPIC17 Menggunakan Python, PM4Py, dan PySide6**<br>
-**Status Integrasi:** **100% Selesai & Teruji** (Seluruh Fitur F01–F07 dan 8 Butir Latihan 11.7 A–E, 11.15, 11.18, 11.22)<br>
-**Anggota Tim:** Ida Bagus, Arga, Lintang<br>
-*Dasar Acuan:* Instruksi Proyek Tahap 1 — Analisis Soal BPIC17 PM4Py, versi 16 November 2026.
+**Aplikasi Desktop Process Mining General-Purpose Berbasis Python, PySide6, dan PM4Py**  
+Mendukung analisis event log umum (*Sepsis Cases*, *BPIC17*, maupun log `.xes` / `.xes.gz` standar lainnya), Process Discovery (Alpha Miner & Inductive Miner), Visualisasi Petri Net Interaktif, Pemeriksaan Soundness, Evaluasi Empat Dimensi Kualitas Model, serta rangkaian latihan BPIC17 Tahap 1.
 
 ---
 
-## 1. Ringkasan & Arsitektur Aplikasi
+## 1. Fitur Utama
 
-Aplikasi ini adalah sistem analisis proses bisnis desktop yang memproses event log standar XES menggunakan pustaka Process Mining **PM4Py** dan framework GUI **PySide6**. Seluruh perhitungan dihitung secara dinamis dari file event log aktif tanpa hard-coding, mencakup validasi data, ringkasan statistik proses, pemfilteran kasus dengan bukti baris event (*witness evidence*), penelusuran trace dengan penyorotan warna (*highlighting*), serta ekspor hasil ke format CSV standar.
+### A. Fitur Umum & Tahap 2 (General-Purpose Process Mining)
+- **F01 / F08 — Impor & Status Event Log:**
+  - Mengimpor file `.xes` dan `.xes.gz` menggunakan `pm4py.read_xes()` di *background thread* agar antarmuka tetap responsif.
+  - Memvalidasi atribut wajib (`case:concept:name`, `concept:name`, `time:timestamp`) termasuk penolakan nilai kosong/`NaN`/spasi, serta mendeteksi atribut opsional (`lifecycle:transition`, `org:resource`) tanpa menggagalkan fitur discovery bila atribut opsional tidak tersedia.
+  - Menampilkan ringkasan dinamis: nama berkas aktif, status impor, jumlah unique case, jumlah event, jumlah & daftar aktivitas unik, seluruh atribut log, pemetaan atribut utama, rentang timestamp UTC, fingerprint SHA-256, dan versi PM4Py.
+- **F02 — Event Log Overview:**
+  - Menampilkan total case, total event, jumlah aktivitas unik, rentang waktu UTC, rata-rata *cycle time* (hari), tabel frekuensi aktivitas, dan tabel daftar case lengkap dengan pencarian instan serta *double-click* menuju *Case Explorer*.
+- **F09 — Process Discovery:**
+  - **Alpha Miner:** `pm4py.discover_petri_net_alpha(log)` dengan pengaturan default.
+  - **Inductive Miner:** `pm4py.discover_petri_net_inductive(log, noise_threshold=0.0)` dengan baseline `noise_threshold = 0.0`.
+  - Menggunakan adapter deterministik (`core/pm4py_adapter.py`) sehingga kedua algoritma memproses event log, urutan event (`position` asli pada timestamp identik), dan preprocessing yang identik.
+  - Mengukur waktu eksekusi discovery murni dengan `time.perf_counter()`.
+- **F10 — Visualisasi Petri Net Interaktif:**
+  - Rendering model Petri net asli PM4Py menggunakan Graphviz (`pm4py.save_vis_petri_net`) ke vektor **SVG** (prioritas utama) dan **PNG**.
+  - Terintegrasi langsung di dalam aplikasi desktop melalui `PetriNetViewer` (`QGraphicsView` + `QGraphicsSvgItem`) dengan fitur **Zoom In**, **Zoom Out**, **Fit to View**, **Reset Zoom (100%)**, *mouse-wheel zoom*, *drag-pan*, scroll otomatis, legenda Petri net, serta ringkasan jumlah *place*, *transition*, *visible transition*, *silent transition* ($\tau$), *arc*, *initial marking*, dan *final marking*.
+- **F11 — Pemeriksaan Correctness (Soundness):**
+  - Menggunakan `pm4py.check_soundness(net, im, fm)` dan menangani return bertipe Boolean maupun tuple `(bool, diagnostics)` secara benar.
+  - Menampilkan status **Sound**, **Not Sound**, atau **N/A** beserta pesan diagnostik Woflan/penyebab kegagalan tanpa mengubah hasil atau memodifikasi model secara paksa.
+- **F12 — Evaluasi Empat Dimensi Kualitas Model:**
+  - **Fitness:** `pm4py.fitness_token_based_replay(log, net, im, fm)["log_fitness"]`.
+  - **Precision:** `pm4py.precision_token_based_replay(log, net, im, fm)`.
+  - **Generalization:** `pm4py.generalization_tbr(log, net, im, fm)`.
+  - **Simplicity:** `pm4py.simplicity_petri_net(net, im, fm)`.
+  - Setiap metrik memiliki penanganan error independen dan membedakan secara tegas antara nilai `0.0` yang sah dan status `N/A` akibat kegagalan komputasi.
+- **Ekspor Eksperimen Tahap 2:**
+  - Mengekspor Petri net (**PNG**, **SVG**, **PNML**), ringkasan evaluasi (**CSV**), serta konfigurasi lengkap, metadata discovery, diagnostik, dan hasil evaluasi (**JSON**).
 
-### Fitur Utama (F01–F07)
-- **F01 — Impor & Validasi XES (Ida Bagus):** Memilih file `.xes` / `.xes.gz` lewat dialog GUI, memvalidasi atribut wajib (`case:concept:name`, `concept:name`, `time:timestamp`), mendeteksi atribut opsional (`lifecycle:transition`, `org:resource`), serta memproses data secara asinkron di background thread agar GUI tidak membeku.
-- **F02 — Overview Statistik Proses (Ida Bagus & Lintang):** Menampilkan total kasus unik, total event, frekuensi aktivitas, rentang waktu, dan rata-rata *cycle time* (hari), dilengkapi tabel daftar kasus dan pencarian instan.
-- **F03 — Exercise 11.7 A–E (Lintang):**
-  - **11.7 A:** Jumlah keseluruhan kasus unik.
-  - **11.7 B:** Rata-rata cycle time seluruh kasus (hari) dengan denominator total kasus.
-  - **11.7 C:** Jumlah kasus sukses (mengandung $\ge 1$ `O_Accepted`) dan rata-rata cycle time trace lengkapnya.
-  - **11.7 D:** Jumlah kasus gagal (mengandung $\ge 1$ `O_Refused`) dan rata-rata cycle time trace lengkapnya.
-  - **11.7 E:** Jumlah kasus dibatalkan (event paling akhir pada trace adalah `O_Cancelled`) dan rata-rata cycle time trace lengkapnya.
-- **F04 — Exercise 11.15 (Arga):** Deteksi kasus di mana aktivitas `W_Assess Potential Fraud` berstatus `complete` minimal 2 kali (status non-complete seperti `schedule`, `start`, `abort` diabaikan).
-- **F05 — Exercise 11.18 (Arga):** Deteksi kasus di mana aktivitas `W_Assess Potential Fraud` diselesaikan minimal 2 kali oleh `org:resource` yang sama dan teridentifikasi (nilai kosong/null tidak dianggap sama).
-- **F06 — Exercise 11.22 (Ida Bagus):** Deteksi kasus dengan pola urutan *eventually follows* di mana `O_Cancelled` mendahului `O_Accepted`, menghitung jumlah kasus lolos dan persentase terhadap seluruh log aktif.
-- **F07 — Case Explorer & Ekspor CSV (Ida Bagus):** Penelusuran trace kronologis event per kasus dengan penyorotan baris bukti (kuning), pencarian kasus, serta ekspor CSV ringkasan seluruh metrik dan detail kasus terpilih.
+### B. Fitur Preset Latihan BPIC17 (Tahap 1 — F03 s.d. F07)
+- **F03 — Exercise 11.7 A–E:** Total unique cases, rata-rata full-trace cycle time, kasus `O_Accepted` (11.7 C), kasus `O_Refused` (11.7 D), dan kasus berujung `O_Cancelled` (11.7 E).
+- **F04 — Exercise 11.15:** Kasus dengan `W_Assess Potential Fraud` berstatus `lifecycle:transition == "complete"` minimal 2 kali.
+- **F05 — Exercise 11.18:** Kasus dengan `W_Assess Potential Fraud` berstatus `complete` minimal 2 kali oleh `org:resource` yang sama dan teridentifikasi.
+- **F06 — Exercise 11.22:** Deteksi pola *eventually follows* `O_Cancelled` mendahului `O_Accepted`.
+- **F07 — Case Explorer & CSV Export:** Penelusuran trace kronologis per case dengan penyorotan baris pembukti (kuning) dan ekspor CSV ringkasan serta daftar case.
+- *Catatan General-Purpose:* Panel 11.7, 11.15 & 11.18, serta 11.22 ditandai sebagai **[Preset BPIC17]**; bila log lain (mis. Sepsis) dimuat, aplikasi tetap berjalan normal dan menampilkan penjelasan bahwa aktivitas preset BPIC17 tidak terdapat pada log aktif.
 
 ---
-## 2. Struktur Direktori Proyek
 
-```
+## 2. Arsitektur Proyek
+
+```text
 Projek-Penambangan-Data/
-├── main.py                     # Titik masuk utama aplikasi (GUI Launcher)
-├── run_tests.py                # Test runner otomatis (--unit atau full test)
-├── pytest.ini                  # Konfigurasi pengujian pytest
-├── requirements.txt            # Dependensi pustaka Python
-├── README.md                   # Dokumentasi utama proyek
-├── core/                       # Logika bisnis & pemrosesan data
-│   ├── log_loader.py           # F01: Impor & validasi XES dengan PM4Py, kelas LogData
-│   ├── overview.py             # F02: Statistika deskriptif proses log
-│   ├── cycle_time.py           # F02/F03: Helper cycle time case (hari) & mean
-│   ├── exercise_117.py         # F03: Perhitungan lengkap 11.7 A, B, C, D, E
-│   ├── lifecycle.py            # F04/F05: Inspeksi lifecycle transition & resource
-│   ├── exercise_1115.py        # F04: Analisis W_Assess Potential Fraud complete >= 2x
-│   ├── exercise_1118.py        # F05: Analisis complete >= 2x oleh resource sama
-│   └── exercise_1122.py        # F06: Analisis O_Cancelled mendahului O_Accepted
-├── gui/                        # Antarmuka desktop PySide6
-│   ├── main_window.py          # Jendela utama, navigasi stack, dan perekat modul
-│   ├── panel_base.py           # Kontrak dasar panel analisis (AnalysisPanelBase)
-│   ├── panel_dataset.py        # Panel Dataset & Status impor
-│   ├── panel_overview.py       # Panel Overview statistik proses
-│   ├── panel_117.py            # Panel Exercise 11.7 A-E (kartu metrik & 5 tab rincian)
-│   ├── panel_1115_1118.py      # Panel Exercise 11.15 & 11.18 (tab terpisah & filter)
-│   ├── panel_1122.py           # Panel Exercise 11.22 (metrik, persentase & witness table)
-│   ├── case_explorer.py        # Panel Case Explorer penelusur jejak event & highlight
-│   ├── panel_export.py         # Panel Ekspor hasil ke CSV
-│   ├── widgets.py              # Komponen tabel pencarian dan kartu metrik
-│   └── workers.py              # Thread worker latar belakang (non-blocking UI)
-├── utils/                      # Utilitas pendukung
-│   ├── csv_export.py           # Generator CSV ringkasan metrik & daftar kasus
-│   └── versions.py             # Pemeriksa versi pustaka terpasang (dialog About)
-├── sample_data/                # Dataset pengujian
-│   └── sample_log.xes          # Log sintetis representatif edge cases (10 case, 23 event)
-├── tests/                      # Rangkaian pengujian otomatis (39 test cases)
-│   ├── helpers.py              # Pembuat log sintetis in-memory untuk unit test
-│   ├── test_log_loader.py      # Uji loader, validasi atribut, penanganan error file
-│   ├── test_overview_export.py # Uji overview dan generator file CSV
-│   ├── test_exercise_117.py    # Uji 11.7 A-E, endpoint, overlap, cycle time full trace
-│   ├── test_exercise_1115_1118.py # Uji lifecycle, repeat complete, resource handling
-│   ├── test_exercise_1122.py   # Uji urutan eventually follows, percentage denominator
-│   ├── test_gui_smoke.py       # Uji asap integrasi GUI offscreen (impor -> 11.22 -> explorer)
-│   ├── test_gui_117.py         # Uji GUI offscreen panel 11.7 A-E
-│   └── test_gui_1115_1118.py   # Uji GUI offscreen panel 11.15 & 11.18
-├── tools/                      # Skrip utilitas pengembangan
-│   ├── generate_sample_xes.py  # Skrip pembuat sample_log.xes
-│   └── capture_screenshots.py  # Skrip otomatisasi pengambilan screenshot GUI asli
-└── docs/                       # Dokumentasi laporan pengumpulan
-    ├── AUDIT_FINAL_BPIC17.md   # Matriks audit komprehensif F01-F07
-    ├── LAPORAN_FINAL_TAHAP1.md # Laporan teknis lengkap proyek Tahap 1
-    ├── TEST_REPORT.md          # Laporan eksekusi pengujian & tabel edge cases
-    ├── DEMO_CHECKLIST.md       # Panduan demonstrasi 10 langkah dosen
-    └── screenshots/            # 11 tangkapan layar nyata antarmuka GUI desktop
+├── main.py                              # Titik masuk aplikasi desktop
+├── requirements.txt                     # Daftar dependency Python
+├── run_tests.py                         # Test runner otomatis (--unit atau full)
+├── pytest.ini                           # Konfigurasi pytest
+├── core/
+│   ├── log_loader.py                    # F01/F08: Impor XES/XES.GZ, validasi, LogData
+│   ├── pm4py_adapter.py                 # Adapter deterministik LogData -> PM4Py DataFrame
+│   ├── overview.py                      # F02: Statistika deskriptif log
+│   ├── cycle_time.py                    # F02/F03: Perhitungan cycle time per case (hari)
+│   ├── lifecycle.py                     # F04/F05: Inspeksi lifecycle & resource
+│   ├── exercise_117.py                  # F03: Logika Exercise 11.7 A–E
+│   ├── exercise_1115.py                 # F04: Logika Exercise 11.15
+│   ├── exercise_1118.py                 # F05: Logika Exercise 11.18
+│   ├── exercise_1122.py                 # F06: Logika Exercise 11.22
+│   ├── process_discovery.py             # F09: Alpha Miner & Inductive Miner via PM4Py
+│   ├── petri_visualizer.py              # F10: Graphviz detection & render SVG/PNG/PNML
+│   └── model_evaluation.py              # F11/F12: Soundness & 4 metrik kualitas PM4Py
+├── gui/
+│   ├── main_window.py                   # Navigasi terstruktur, state/provenance manager
+│   ├── panel_base.py                    # Base class panel analisis
+│   ├── panel_dataset.py                 # Panel Dataset & Status (F01/F08)
+│   ├── panel_overview.py                # Panel Overview (F02)
+│   ├── panel_discovery.py               # Panel Process Discovery & Evaluasi (F09–F12)
+│   ├── petri_net_viewer.py              # Viewer Petri net interaktif (zoom/fit/pan/legenda)
+│   ├── panel_117.py                     # Panel BPIC17 Exercise 11.7
+│   ├── panel_1115_1118.py               # Panel BPIC17 Exercise 11.15 & 11.18
+│   ├── panel_1122.py                    # Panel BPIC17 Exercise 11.22
+│   ├── case_explorer.py                 # Case Explorer & highlight trace
+│   ├── panel_export.py                  # Panel Export Tahap 1 & Tahap 2
+│   ├── widgets.py                       # PandasModel, SearchableTable, MetricCard
+│   └── workers.py                       # Worker thread & shutdown aman
+├── utils/
+│   ├── csv_export.py                    # Ekspor CSV Tahap 1
+│   ├── experiment_export.py             # Ekspor PNG/SVG/PNML/CSV/JSON Tahap 2
+│   └── versions.py                      # Informasi versi Python, library & Graphviz
+├── sample_data/
+│   ├── sample_log.xes                   # Log sintetis edge case BPIC17 (10 case, 23 event)
+│   ├── general_hospital_log.xes         # Log sintetis general-purpose non-BPIC17 (4 case, 16 event)
+│   ├── Sepsis Cases - Event Log.xes.gz  # Dataset resmi Exercise 11.10 (4TU.ResearchData)
+│   └── sepsis_readme.txt                # Dokumentasi asli dataset Sepsis
+├── results/                             # Artefak ekspor aktual eksperimen Sepsis
+├── tests/                               # Rangkaian pengujian unit & GUI offscreen
+├── tools/                               # Skrip eksperimen & pengambilan screenshot
+└── docs/                                # Dokumentasi lengkap Tahap 1 & Tahap 2
 ```
 
 ---
 
 ## 3. Persyaratan Sistem & Instalasi
 
-### Kebutuhan Lingkungan:
-- **Sistem Operasi:** Windows 10/11, macOS, atau Linux
-- **Python:** Versi 3.10 s.d. 3.12 (Diuji pada Python 3.11.9)
-- **Pustaka Utama:**
-  - `pm4py >= 2.7` (Diuji pada 2.7.23.15)
-  - `PySide6 >= 6.6` (Diuji pada 6.12.0)
-  - `pandas >= 2.0` (Diuji pada 3.0.6)
-  - `numpy >= 1.26` (Diuji pada 2.4.6)
-  - `pytest >= 7.4` (Diuji pada 9.2.0)
+### Dependensi Python (`requirements.txt`)
+- `Python` 3.10–3.12 (diuji pada **Python 3.11.9**)
+- `pm4py >= 2.7` (diuji pada **2.7.23.15**)
+- `PySide6 >= 6.6` (diuji pada **6.12.0**)
+- `pandas >= 2.0` (diuji pada **3.0.6**)
+- `numpy >= 1.26` (diuji pada **2.4.6**)
+- `graphviz >= 0.20` (diuji pada **0.21**)
+- `pytest >= 7.4` (diuji pada **9.2.0**)
 
-### Langkah Instalasi:
-1. Buka terminal pada folder proyek.
-2. Buat virtual environment (opsional namun disarankan):
+### Langkah Instalasi
+
+1. Buat virtual environment:
    ```powershell
    python -m venv venv
-   .\venv\Scripts\activate          # Windows PowerShell
-   # source venv/bin/activate       # Linux / macOS
    ```
-3. Pasang seluruh dependensi:
+2. Aktifkan virtual environment (Windows PowerShell):
+   ```powershell
+   .\venv\Scripts\Activate.ps1
+   ```
+   *(Linux / macOS: `source venv/bin/activate`)*
+3. Instal seluruh dependensi Python:
    ```powershell
    python -m pip install -r requirements.txt
    ```
-4. *(Opsional)* Pasang `r4pm` untuk mempercepat pembacaan file XES besar:
-   ```powershell
-   python -m pip install r4pm
-   ```
+4. **Pasang Graphviz Sistem (Wajib untuk Visualisasi Petri Net):**
+   Paket pip `graphviz` hanya menyediakan antarmuka Python; executable sistem `dot` harus terpasang terpisah:
+   - **Windows:** `winget install Graphviz.Graphviz` atau unduh installer resmi di `https://graphviz.org/download/`, lalu pastikan `C:\Program Files\Graphviz\bin` ada di `PATH` sistem.
+   - **Linux (Ubuntu/Debian):** `sudo apt-get install graphviz`
+   - **macOS:** `brew install graphviz`
+   - Verifikasi instalasi melalui terminal:
+     ```powershell
+     dot -V
+     ```
+   *(Aplikasi juga otomatis memeriksa lokasi instalasi umum Windows apabila `dot` belum terdaftar di `PATH`.)*
 
 ---
 
-## 4. Cara Menjalankan Aplikasi & Pengujian
+## 4. Panduan Penggunaan Aplikasi
 
-### Menjalankan Aplikasi Desktop:
+### Menjalankan Aplikasi Desktop
 ```powershell
 python main.py
 ```
-*Alur Pengoperasian:*
-1. Klik **Pilih file .xes...** pada menu *Dataset & Status* dan pilih file XES (mis. `sample_data/sample_log.xes`).
-2. Masuk ke menu **Overview** untuk melihat metrik deskriptif dan tabel kasus.
-3. Jalankan analisis pada menu **Exercise 11.7**, **Exercise 11.15 & 11.18**, atau **Exercise 11.22**.
-4. Klik tombol **Buka di Case Explorer** pada baris kasus manapun untuk meninjau jejak kronologis dan event pembukti ber-highlight kuning.
-5. Masuk ke menu **Export** untuk menyimpan ringkasan metrik atau daftar kasus ke file CSV.
 
-### Menjalankan Pengujian Otomatis (*Automated Tests*):
+### Alur Kerja Eksperimen Sepsis (Exercise 11.10)
+1. **Import Sepsis Log:**
+   - Pada menu **Dataset & Status**, klik **Pilih file .xes / .xes.gz...** (atau `File -> Buka file XES / XES.GZ...`).
+   - Pilih `sample_data/Sepsis Cases - Event Log.xes.gz` (dataset resmi dari `https://data.4tu.nl/articles/dataset/Sepsis_Cases_-_Event_Log/12707639` / `http://tinyurl.com/SepsisLog`).
+   - Periksa ringkasan: jumlah case (`1.050`), jumlah event (`15.214`), jumlah aktivitas unik (`16`), rentang timestamp, pemetaan atribut, status `lifecycle:transition` / `org:resource`, dan versi PM4Py.
+2. **Menjalankan Alpha Miner:**
+   - Buka menu **Process Discovery & Evaluation**.
+   - Pilih **Alpha Miner (default)** lalu klik **Run Discovery**.
+   - Amati waktu discovery, struktur Petri net, *Initial/Final Marking*, dan gambar Petri net pada **Petri Net Viewer** (gunakan **Zoom In**, **Zoom Out**, **Fit to View**, **Reset Zoom**).
+   - Klik **Check Soundness & Evaluate Model** untuk melihat status soundness dan nilai **Fitness** (`log_fitness`), **Precision**, **Generalization**, dan **Simplicity** beserta diagnostik dan interpretasi aktual.
+3. **Menjalankan Inductive Miner:**
+   - Pilih **Inductive Miner (noise_threshold=0.0)** pada dropdown algoritma (model lama otomatis dibersihkan agar hasil tidak tertukar).
+   - Klik **Run Discovery**, tinjau visualisasi Petri net dan *silent transitions* ($\tau$), lalu klik **Check Soundness & Evaluate Model**.
+4. **Ekspor Hasil:**
+   - Gunakan tombol ekspor pada panel discovery atau menu **Export** untuk menyimpan gambar **PNG** / **SVG**, model **PNML**, ringkasan evaluasi **CSV**, dan laporan konfigurasi **JSON**.
+
+---
+
+## 5. Pengujian Otomatis (*Automated Testing*)
+
 ```powershell
-# 1. Jalankan seluruh pengujian unit (tanpa membuka GUI)
+# Pemeriksaan sintaks seluruh modul Python
+python -m compileall core gui utils
+
+# Menjalankan hanya unit test logika bisnis (tanpa GUI)
 python run_tests.py --unit
 
-# 2. Jalankan seluruh pengujian (Unit Test + GUI Offscreen Test)
+# Menjalankan seluruh pengujian (Unit Test + GUI Offscreen Test)
 python run_tests.py
 
-# 3. Jalankan via pytest langsung
+# Menjalankan langsung via pytest
 python -m pytest -v
 ```
 
 ---
 
-## 5. Ringkasan Hasil Analisis pada Dataset Sampel (`sample_log.xes`)
+## 6. Troubleshooting Error Umum
 
-| Latihan / Soal | Hasil Kasus Lolos | Denominator | Rata-rata / Persentase | Bukti Kasus Representatif |
-|---|:---:|:---:|:---:|---|
-| **11.7 A** | 10 case | 10 case | 10 unique cases | Seluruh 10 case |
-| **11.7 B** | 10 case | 10 case | **0.054167 hari** (1.3 jam) | Seluruh 10 case |
-| **11.7 C** | 4 case | 10 case | **0.072917 hari** (1.75 jam) (40.0%) | `Application_01`, `02`, `03`, `04` |
-| **11.7 D** | 1 case | 10 case | **0.041667 hari** (1.0 jam) (10.0%) | `Application_06` |
-| **11.7 E** | 3 case | 10 case | **0.041667 hari** (1.0 jam) (30.0%) | `Application_02`, `03`, `05` |
-| **11.15** | 3 case | 10 case | 3 unique cases (30.0%) | `Application_08`, `09`, `10` |
-| **11.18** | 1 case | 10 case | 1 unique case (10.0%) | `Application_09` (User_4, 2x) |
-| **11.22** | 3 case | 10 case | **30.00%** (3/10 case) | `Application_01`, `03`, `04` |
-
----
-
-## 6. Pembagian Kontribusi & Tanggung Jawab Tim
-
-- **Ida Bagus (30%):** Penanggung jawab F01 (Import/Validasi XES), F02 (Overview), F06 (Exercise 11.22), F07 (Case Explorer & CSV Export), serta arsitektur dan navigasi GUI utama.
-- **Arga (30%):** Penanggung jawab F04 (Exercise 11.15 repeated complete), F05 (Exercise 11.18 same-resource complete), inspeksi aturan status lifecycle XES dan filter resource teridentifikasi, GUI 11.15/11.18, serta konfigurasi test runner.
-- **Lintang (30%):** Penanggung jawab F03 (seluruh Exercise 11.7 A, B, C, D, E), standarisasi helper *cycle time* trace lengkap dalam satuan hari, GUI panel 11.7 (kartu ringkasan dan 5 tab rincian), serta pengujian unit terkait.
-- **Bersama (10%):** Desain kontrak data terpadu, integrasi antarmuka lintas-modul, pengujian regresi menyeluruh, penyusunan dokumentasi laporan, tangkapan layar GUI, dan persiapan materi demonstrasi dosen.
-
-*Catatan Administratif:* Format kelompok berjumlah 3 mahasiswa ini dikonfirmasi ke dosen penguji saat sesi pengumpulan, dengan pemenuhan 100% seluruh kriteria rubrik teknis Tahap 1.
+| Masalah | Penyebab | Solusi |
+|---|---|---|
+| Visualisasi Petri net menampilkan pesan *executable Graphviz `dot` tidak ditemukan* | Graphviz sistem belum terpasang atau tidak ada di `PATH` | Pasang Graphviz (`winget install Graphviz.Graphviz`), pastikan `dot -V` berhasil di terminal, lalu jalankan ulang aplikasi. Model discovery dan evaluasi tetap dapat dijalankan meskipun rendering gagal. |
+| Impor gagal dengan pesan *case ID / aktivitas kosong* atau *time:timestamp tidak valid* | File XES memiliki atribut wajib bernilai kosong/spasi atau format tanggal tidak standar | Periksa tag `concept:name` dan `time:timestamp` pada event log sumber. Log sebelumnya (jika ada) tetap aktif dan tidak ditimpa. |
+| Status Soundness menampilkan **N/A** (timeout Woflan) pada model paralel besar | `pm4py.check_soundness` (Woflan) membangun graf ketercapaian yang dapat mengalami *state-space explosion* pada Petri net dengan banyak transisi paralel/silent | Perilaku ini normal dan ditangani aman dengan batas waktu 25 detik agar aplikasi tidak hang. Keempat metrik kualitas lain tetap dihitung secara independen. |
+| Nilai metrik pada panel **Exercise 11.7 C–E / 11.15 / 11.18 / 11.22** bernilai 0 pada log Sepsis | Latihan tersebut merupakan preset khusus aktivitas BPIC17 (`O_Accepted`, `O_Refused`, `O_Cancelled`, `W_Assess Potential Fraud`) | Gunakan menu **Event Log Overview** dan **Process Discovery & Evaluation** untuk analisis general-purpose pada dataset Sepsis atau log umum lainnya. |
