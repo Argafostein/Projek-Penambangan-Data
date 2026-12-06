@@ -1,4 +1,4 @@
-"""Komponen GUI yang dipakai ulang: model tabel DataFrame, tabel berfitur cari, kartu metrik."""
+"""Komponen GUI reusable: model tabel, tabel berfitur cari, kartu metrik, dan badge status."""
 from __future__ import annotations
 
 import numpy as np
@@ -6,7 +6,16 @@ import pandas as pd
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt, Signal
 from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QHeaderView, QLabel, QLineEdit, QTableView, QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QProgressBar,
+    QTableView,
+    QVBoxLayout,
+    QWidget,
 )
 
 DISPLAY = Qt.ItemDataRole.DisplayRole
@@ -53,6 +62,16 @@ def sort_value(v):
     return str(v)
 
 
+def set_widget_variant(widget: QWidget, prop: str, value: str) -> None:
+    """Perbarui properti dinamis QSS lalu paksa re-polish agar gaya langsung berubah."""
+    widget.setProperty(prop, value)
+    style = widget.style()
+    if style is not None:
+        style.unpolish(widget)
+        style.polish(widget)
+    widget.update()
+
+
 class PandasModel(QAbstractTableModel):
     """Model read-only untuk DataFrame; mendukung penyorotan baris."""
 
@@ -81,9 +100,9 @@ class PandasModel(QAbstractTableModel):
         if role == SORT:
             return sort_value(value)
         if role == Qt.ItemDataRole.BackgroundRole and index.row() in self.highlight_rows:
-            return QBrush(QColor("#fff3b0"))
+            return QBrush(QColor("#FEF3C7"))
         if role == Qt.ItemDataRole.ForegroundRole and index.row() in self.highlight_rows:
-            return QBrush(QColor("#000000"))
+            return QBrush(QColor("#0F172A"))
         if role == Qt.ItemDataRole.TextAlignmentRole and isinstance(value, (int, float, np.number)):
             return Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         return None
@@ -106,11 +125,13 @@ class SearchableTable(QWidget):
         super().__init__(parent)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
 
         self.search = QLineEdit()
         self.search.setPlaceholderText(placeholder)
         self.search.setClearButtonEnabled(True)
         self.count_label = QLabel("0 baris")
+        self.count_label.setObjectName("mutedText")
 
         self.model = PandasModel()
         self.proxy = QSortFilterProxyModel(self)
@@ -126,6 +147,7 @@ class SearchableTable(QWidget):
         self.view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.view.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.view.verticalHeader().setDefaultSectionSize(28)
         header = self.view.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         header.setStretchLastSection(True)
@@ -182,21 +204,162 @@ class SearchableTable(QWidget):
             self.row_selected.emit(str(self.proxy.index(current.row(), 0).data()))
 
 
+class StatusBadge(QLabel):
+    """Pill badge status semantik (neutral, info, success, warning, error)."""
+
+    def __init__(self, text: str = "Ready", variant: str = "neutral", parent=None):
+        super().__init__(text, parent)
+        self.setObjectName("statusBadge")
+        self.set_status(text, variant)
+
+    def set_status(self, text: str, variant: str = "neutral") -> None:
+        self.setText(text)
+        set_widget_variant(self, "statusVariant", variant)
+
+
+class SectionCard(QFrame):
+    """Kontainer kartu putih bersih dengan border halus 1px dan padding konsisten."""
+
+    def __init__(self, title: str = "", parent=None):
+        super().__init__(parent)
+        self.setObjectName("sectionCard")
+        self.body = QVBoxLayout(self)
+        self.body.setContentsMargins(14, 12, 14, 12)
+        self.body.setSpacing(8)
+        if title:
+            lbl = QLabel(title)
+            lbl.setObjectName("sectionHeading")
+            self.body.addWidget(lbl)
+
+
 class MetricCard(QFrame):
-    def __init__(self, title: str, parent=None):
+    """Kartu metrik ringkas yang tetap mempertahankan atribut ``.title`` dan ``.value``."""
+
+    def __init__(self, title: str, subtitle: str = "", parent=None):
         super().__init__(parent)
         self.setObjectName("metricCard")
-        self.setStyleSheet("#metricCard{border:1px solid palette(mid);border-radius:6px;}")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 6, 10, 6)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(4)
+
         self.title = QLabel(title)
+        self.title.setObjectName("metricTitle")
+        self.title.setWordWrap(True)
+
         self.value = QLabel("-")
-        font = self.value.font()
-        font.setPointSize(font.pointSize() + 4)
-        font.setBold(True)
-        self.value.setFont(font)
+        self.value.setObjectName("metricValue")
+        self.value.setWordWrap(True)
+
         layout.addWidget(self.title)
         layout.addWidget(self.value)
 
-    def set_value(self, text: str) -> None:
+        self.subtitle = QLabel(subtitle)
+        self.subtitle.setObjectName("mutedText")
+        self.subtitle.setWordWrap(True)
+        if not subtitle:
+            self.subtitle.hide()
+        layout.addWidget(self.subtitle)
+
+    def set_value(self, text: str, color: str = "") -> None:
         self.value.setText(text)
+        if color:
+            self.value.setStyleSheet(f"color: {color};")
+        else:
+            self.value.setStyleSheet("")
+
+
+class QualityMetricCard(QFrame):
+    """Kartu kualitas model (Fitness, Precision, Generalization, Simplicity) dengan indikator skala netral."""
+
+    def __init__(self, title: str, description: str, parent=None):
+        super().__init__(parent)
+        self.setObjectName("qualityCard")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(6)
+
+        top = QHBoxLayout()
+        top.setSpacing(6)
+        self.title = QLabel(title)
+        self.title.setObjectName("metricTitle")
+        self.title.setWordWrap(True)
+        self.status_badge = StatusBadge("Not Evaluated", "neutral")
+        top.addWidget(self.title, 1)
+        top.addWidget(self.status_badge)
+        layout.addLayout(top)
+
+        self.value = QLabel("-")
+        self.value.setObjectName("metricValue")
+        layout.addWidget(self.value)
+
+        self.scale_bar = QProgressBar()
+        self.scale_bar.setObjectName("qualityScaleBar")
+        self.scale_bar.setRange(0, 1000)
+        self.scale_bar.setValue(0)
+        self.scale_bar.setTextVisible(False)
+        layout.addWidget(self.scale_bar)
+
+        self.description = QLabel(description)
+        self.description.setObjectName("mutedText")
+        self.description.setWordWrap(True)
+        layout.addWidget(self.description)
+
+    def set_value(self, text: str) -> None:
+        """Kompatibel dengan API MetricCard; warna nilai tetap netral tanpa ambang buatan."""
+        self.value.setText(text)
+        if text in ("-", "..."):
+            self.scale_bar.setValue(0)
+            self.status_badge.set_status("Evaluating..." if text == "..." else "Not Evaluated", "info" if text == "..." else "neutral")
+            self.setToolTip("")
+        elif text == "N/A":
+            self.scale_bar.setValue(0)
+            self.status_badge.set_status("N/A", "warning")
+        else:
+            try:
+                num = float(text)
+                clamped = max(0.0, min(1.0, num))
+                self.scale_bar.setValue(int(round(clamped * 1000)))
+                self.status_badge.set_status("Evaluated", "success")
+            except ValueError:
+                self.scale_bar.setValue(0)
+                self.status_badge.set_status("Info", "neutral")
+
+    def set_metric_result(self, value: float | None, status: str, na_reason: str = "") -> None:
+        if value is None or status == "N/A":
+            self.value.setText("N/A")
+            self.scale_bar.setValue(0)
+            self.status_badge.set_status("N/A", "warning")
+            self.setToolTip(na_reason or "Evaluasi metrik tidak tersedia.")
+        else:
+            self.value.setText(f"{value:.4f}")
+            clamped = max(0.0, min(1.0, float(value)))
+            self.scale_bar.setValue(int(round(clamped * 1000)))
+            self.status_badge.set_status("Evaluated", "success")
+            self.setToolTip(f"Nilai presisi penuh: {value!r}")
+
+
+def build_page_header(title: str, subtitle: str, badge_text: str = "") -> QWidget:
+    """Header halaman standar yang konsisten di seluruh modul."""
+    container = QWidget()
+    container.setStyleSheet("background-color: transparent;")
+    layout = QVBoxLayout(container)
+    layout.setContentsMargins(0, 0, 0, 4)
+    layout.setSpacing(2)
+
+    top = QHBoxLayout()
+    top.setSpacing(8)
+    lbl = QLabel(title)
+    lbl.setObjectName("pageTitle")
+    top.addWidget(lbl)
+    if badge_text:
+        badge = QLabel(badge_text)
+        badge.setObjectName("presetBadge")
+        top.addWidget(badge)
+    top.addStretch(1)
+    layout.addLayout(top)
+
+    sub = QLabel(subtitle)
+    sub.setObjectName("pageSubtitle")
+    sub.setWordWrap(True)
+    layout.addWidget(sub)
+    return container

@@ -3,13 +3,23 @@ from __future__ import annotations
 
 import pandas as pd
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QPushButton,
+    QSpinBox,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
 from core.exercise_1115 import FILTER_RULE as RULE_1115, exercise_1115
 from core.exercise_1118 import FILTER_RULE as RULE_1118, exercise_1118
 from gui.panel_base import AnalysisPanelBase
-from gui.widgets import MetricCard, SearchableTable, fmt_int, format_value
+from gui.theme import TEXT_PRIMARY, make_icon
+from gui.widgets import MetricCard, SearchableTable, build_page_header, fmt_int, format_value
 from gui.workers import run_task
 
 COLS_1115 = [
@@ -45,18 +55,45 @@ class Panel1115_1118(AnalysisPanelBase):
         self._df_1118 = pd.DataFrame(columns=COLS_1118)
 
         root = QVBoxLayout(self)
-        root.addWidget(QLabel("<h2>Exercise 11.15 &amp; 11.18 - Repeated Complete &amp; Same Resource [Preset BPIC17]</h2>"))
+        root.setContentsMargins(20, 16, 20, 20)
+        root.setSpacing(10)
+
+        root.addWidget(
+            build_page_header(
+                "Exercise 11.15 & 11.18 — Repeated Complete & Same Resource",
+                "Analisis pengulangan status lifecycle:transition == 'complete' serta identifikasi org:resource yang sama pada W_Assess Potential Fraud.",
+                badge_text="Preset BPIC17",
+            )
+        )
+
+        banner = QFrame()
+        banner.setObjectName("infoBanner")
+        bl = QVBoxLayout(banner)
+        bl.setContentsMargins(12, 8, 12, 8)
+        bl.setSpacing(4)
         self.scope_banner = QLabel(
             "<b>Catatan Preset BPIC17:</b> Latihan ini dirancang khusus untuk aktivitas BPIC17 "
             "<code>W_Assess Potential Fraud</code> beserta atribut <code>lifecycle:transition</code> dan <code>org:resource</code>."
         )
         self.scope_banner.setWordWrap(True)
-        root.addWidget(self.scope_banner)
+        self.lifecycle_banner = QLabel("Status lifecycle XES akan diperiksa saat analisis dijalankan.")
+        self.lifecycle_banner.setWordWrap(True)
+        bl.addWidget(self.scope_banner)
+        bl.addWidget(self.lifecycle_banner)
+        root.addWidget(banner)
 
         buttons = QHBoxLayout()
-        self.run_btn = QPushButton("Jalankan analisis 11.15 & 11.18")
+        buttons.setSpacing(8)
+        self.run_btn = QPushButton("Jalankan analisis 11.15 && 11.18")
+        self.run_btn.setProperty("variant", "primary")
+        self.run_btn.setIcon(make_icon("play", "#FFFFFF", 14))
+
         self.reset_btn = QPushButton("Reset hasil")
+        self.reset_btn.setIcon(make_icon("reset", TEXT_PRIMARY, 14))
+
         self.explorer_btn = QPushButton("Buka di Case Explorer")
+        self.explorer_btn.setIcon(make_icon("explorer", TEXT_PRIMARY, 14))
+
         self.run_btn.clicked.connect(self.run)
         self.reset_btn.clicked.connect(self.reset)
         self.explorer_btn.clicked.connect(self._open_explorer)
@@ -64,10 +101,6 @@ class Panel1115_1118(AnalysisPanelBase):
             buttons.addWidget(b)
         buttons.addStretch(1)
         root.addLayout(buttons)
-
-        self.lifecycle_banner = QLabel("Status lifecycle XES akan diperiksa saat analisis dijalankan.")
-        self.lifecycle_banner.setWordWrap(True)
-        root.addWidget(self.lifecycle_banner)
 
         self.tabs = QTabWidget()
         self.tabs.addTab(self._build_tab_1115(), "Exercise 11.15 (Repeated Complete)")
@@ -80,6 +113,8 @@ class Panel1115_1118(AnalysisPanelBase):
     def _build_tab_1115(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(8)
         rule = QLabel(
             "<b>Exercise 11.15:</b> Kasus dengan aktivitas <code>W_Assess Potential Fraud</code> "
             "berstatus <code>complete</code> minimal 2 kali.<br>"
@@ -89,6 +124,7 @@ class Panel1115_1118(AnalysisPanelBase):
         layout.addWidget(rule)
 
         cards = QHBoxLayout()
+        cards.setSpacing(8)
         self.card_1115_n = MetricCard("Case lolos (unique)")
         self.card_1115_d = MetricCard("Seluruh case")
         self.card_1115_p = MetricCard("Persentase")
@@ -115,6 +151,8 @@ class Panel1115_1118(AnalysisPanelBase):
     def _build_tab_1118(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(8)
         rule = QLabel(
             "<b>Exercise 11.18:</b> Kasus dengan aktivitas <code>W_Assess Potential Fraud</code> "
             "berstatus <code>complete</code> minimal 2 kali oleh <code>org:resource</code> yang sama "
@@ -125,6 +163,7 @@ class Panel1115_1118(AnalysisPanelBase):
         layout.addWidget(rule)
 
         cards = QHBoxLayout()
+        cards.setSpacing(8)
         self.card_1118_n = MetricCard("Case lolos (unique)")
         self.card_1118_p = MetricCard("Persentase")
         self.card_1118_excl = MetricCard("Gugur (res. beda/kosong)")
@@ -217,45 +256,43 @@ class Panel1115_1118(AnalysisPanelBase):
             f"Distribusi pada <code>{lc['target_activity']}</code>: {counts_str}."
         )
 
-        # Populate 11.15
         m15 = res15["metrics"]
         self.card_1115_n.set_value(fmt_int(m15["numerator"]))
         self.card_1115_d.set_value(fmt_int(m15["denominator"]))
         self.card_1115_p.set_value("-" if m15["percentage"] is None else f"{m15['percentage']:.2f}%")
         self.card_1115_ev.set_value(fmt_int(m15["total_complete_events"]))
 
-        rows15 = []
-        for cid in res15["case_ids"]:
-            ev = res15["evidence"][cid]
-            rows15.append({
+        rows15 = [
+            {
                 COLS_1115[0]: cid,
                 COLS_1115[1]: ev["complete_count"],
                 COLS_1115[2]: ev["first_complete_timestamp"],
                 COLS_1115[3]: ev["last_complete_timestamp"],
                 COLS_1115[4]: ", ".join(map(str, ev["positions"])),
                 COLS_1115[5]: ", ".join(ev["resources"]),
-            })
+            }
+            for cid, ev in ((c, res15["evidence"][c]) for c in res15["case_ids"])
+        ]
         self._df_1115 = pd.DataFrame(rows15, columns=COLS_1115)
         self._apply_filter_1115()
 
-        # Populate 11.18
         m18 = res18["metrics"]
         self.card_1118_n.set_value(fmt_int(m18["numerator"]))
         self.card_1118_p.set_value("-" if m18["percentage"] is None else f"{m18['percentage']:.2f}%")
         self.card_1118_excl.set_value(fmt_int(m18["cases_excluded_diff_or_null_resource"]))
         self.card_1118_null.set_value(fmt_int(m18["total_complete_with_null_resource"]))
 
-        rows18 = []
-        for cid in res18["case_ids"]:
-            ev = res18["evidence"][cid]
-            rows18.append({
+        rows18 = [
+            {
                 COLS_1118[0]: cid,
                 COLS_1118[1]: ev["primary_resource"],
                 COLS_1118[2]: ev["max_complete_by_same_resource"],
                 COLS_1118[3]: ev["resource_summary"],
                 COLS_1118[4]: ", ".join(map(str, ev["positions"])),
                 COLS_1118[5]: "; ".join(format_value(t) for t in ev["timestamps"]),
-            })
+            }
+            for cid, ev in ((c, res18["evidence"][c]) for c in res18["case_ids"])
+        ]
         self._df_1118 = pd.DataFrame(rows18, columns=COLS_1118)
         self._apply_filter_1118()
 
@@ -302,4 +339,3 @@ class Panel1115_1118(AnalysisPanelBase):
     def _open_case(self, result: dict | None, case_id: str) -> None:
         if result is not None:
             self.show_in_explorer.emit(result, case_id)
-

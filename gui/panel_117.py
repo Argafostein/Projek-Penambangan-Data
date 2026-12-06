@@ -5,7 +5,14 @@ from typing import Optional
 
 import pandas as pd
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLabel, QMessageBox, QPushButton, QTabWidget, QVBoxLayout, QWidget,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
 from core.exercise_117 import (
@@ -17,7 +24,8 @@ from core.exercise_117 import (
     exercise_117_all,
 )
 from gui.panel_base import AnalysisPanelBase
-from gui.widgets import MetricCard, SearchableTable, fmt_int
+from gui.theme import TEXT_PRIMARY, make_icon
+from gui.widgets import MetricCard, SearchableTable, build_page_header, fmt_int
 from gui.workers import run_task
 
 COLS_A = ["case_id", "Jumlah Event", "Durasi Trace (Hari)"]
@@ -45,19 +53,42 @@ class Panel117(AnalysisPanelBase):
         self.results: dict[str, dict] = {}
 
         root = QVBoxLayout(self)
-        root.addWidget(QLabel("<h2>Exercise 11.7 - Analisis Kasus &amp; Cycle Time (A-E) [Preset BPIC17]</h2>"))
+        root.setContentsMargins(20, 16, 20, 20)
+        root.setSpacing(10)
+
+        root.addWidget(
+            build_page_header(
+                "Exercise 11.7 — Analisis Kasus & Cycle Time (A–E)",
+                "Evaluasi jumlah unique case dan rata-rata cycle time full trace untuk keseluruhan log maupun outcome spesifik BPIC17.",
+                badge_text="Preset BPIC17",
+            )
+        )
+
+        banner = QFrame()
+        banner.setObjectName("infoBanner")
+        bl = QVBoxLayout(banner)
+        bl.setContentsMargins(12, 8, 12, 8)
         self.scope_banner = QLabel(
             "<b>Catatan Preset BPIC17:</b> Butir 11.7 A &amp; B berlaku umum untuk seluruh event log, "
             "sedangkan 11.7 C/D/E dirancang khusus untuk aktivitas BPIC17 "
             "(<code>O_Accepted</code>, <code>O_Refused</code>, <code>O_Cancelled</code>)."
         )
         self.scope_banner.setWordWrap(True)
-        root.addWidget(self.scope_banner)
+        bl.addWidget(self.scope_banner)
+        root.addWidget(banner)
 
         buttons = QHBoxLayout()
+        buttons.setSpacing(8)
         self.run_btn = QPushButton("Jalankan analisis 11.7 A-E")
+        self.run_btn.setProperty("variant", "primary")
+        self.run_btn.setIcon(make_icon("play", "#FFFFFF", 14))
+
         self.reset_btn = QPushButton("Reset hasil")
+        self.reset_btn.setIcon(make_icon("reset", TEXT_PRIMARY, 14))
+
         self.explorer_btn = QPushButton("Buka di Case Explorer")
+        self.explorer_btn.setIcon(make_icon("explorer", TEXT_PRIMARY, 14))
+
         self.run_btn.clicked.connect(self.run)
         self.reset_btn.clicked.connect(self.reset)
         self.explorer_btn.clicked.connect(self._open_explorer)
@@ -68,6 +99,7 @@ class Panel117(AnalysisPanelBase):
 
         # Kartu Ringkasan Atas
         top_cards = QHBoxLayout()
+        top_cards.setSpacing(8)
         self.card_top_a = MetricCard("11.7 A (Total Cases)")
         self.card_top_b = MetricCard("11.7 B (Mean Cycle Time)")
         self.card_top_c = MetricCard("11.7 C (Accepted Cases)")
@@ -92,6 +124,8 @@ class Panel117(AnalysisPanelBase):
     def _build_tab_a(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(8)
         rule = QLabel(
             "<b>Soal 11.7 A:</b> Hitung jumlah keseluruhan unique case dalam log aktif.<br>"
             f"<b>Aturan:</b> {RULE_117_A}"
@@ -115,6 +149,8 @@ class Panel117(AnalysisPanelBase):
     def _build_tab_b(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(8)
         rule = QLabel(
             "<b>Soal 11.7 B:</b> Hitung rata-rata cycle time seluruh case (dalam hari) "
             "berdasarkan max(timestamp) - min(timestamp) trace lengkap.<br>"
@@ -139,6 +175,8 @@ class Panel117(AnalysisPanelBase):
     def _build_tab_c(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(8)
         rule = QLabel(
             "<b>Soal 11.7 C:</b> Hitung jumlah successful cases (mengandung minimal satu <code>O_Accepted</code>) "
             "dan rata-rata cycle time trace lengkapnya.<br>"
@@ -164,6 +202,8 @@ class Panel117(AnalysisPanelBase):
     def _build_tab_d(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(8)
         rule = QLabel(
             "<b>Soal 11.7 D:</b> Hitung jumlah unsuccessful cases (mengandung minimal satu <code>O_Refused</code>) "
             "dan rata-rata cycle time trace lengkapnya.<br>"
@@ -189,6 +229,8 @@ class Panel117(AnalysisPanelBase):
     def _build_tab_e(self) -> QWidget:
         tab = QWidget()
         layout = QVBoxLayout(tab)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(8)
         rule = QLabel(
             "<b>Soal 11.7 E:</b> Hitung jumlah canceled cases (event paling akhir pada urutan trace adalah <code>O_Cancelled</code>) "
             "dan rata-rata cycle time trace lengkapnya.<br>"
@@ -274,14 +316,12 @@ class Panel117(AnalysisPanelBase):
         res_d = results["11.7 D"]
         res_e = results["11.7 E"]
 
-        # Kartu Ringkasan Atas
         self.card_top_a.set_value(fmt_int(res_a["case_count"]))
         self.card_top_b.set_value(_fmt_days(res_b["metrics"]["mean_cycle_days"]))
         self.card_top_c.set_value(f"{fmt_int(res_c['case_count'])} ({_fmt_days(res_c['metrics']['mean_cycle_days'])})")
         self.card_top_d.set_value(f"{fmt_int(res_d['case_count'])} ({_fmt_days(res_d['metrics']['mean_cycle_days'])})")
         self.card_top_e.set_value(f"{fmt_int(res_e['case_count'])} ({_fmt_days(res_e['metrics']['mean_cycle_days'])})")
 
-        # Tab A
         self.card_a_n.set_value(fmt_int(res_a["case_count"]))
         self.card_a_mean.set_value(_fmt_days(res_a["metrics"]["mean_cycle_days"]))
         rows_a = [
@@ -294,7 +334,6 @@ class Panel117(AnalysisPanelBase):
         ]
         self.table_a.set_dataframe(pd.DataFrame(rows_a, columns=COLS_A))
 
-        # Tab B
         self.card_b_mean.set_value(_fmt_days(res_b["metrics"]["mean_cycle_days"]))
         self.card_b_denom.set_value(fmt_int(res_b["metrics"]["denominator"]))
         rows_b = [
@@ -307,7 +346,6 @@ class Panel117(AnalysisPanelBase):
         ]
         self.table_b.set_dataframe(pd.DataFrame(rows_b, columns=COLS_B))
 
-        # Tab C
         m_c = res_c["metrics"]
         self.card_c_n.set_value(fmt_int(res_c["case_count"]))
         self.card_c_d.set_value(fmt_int(m_c["denominator"]))
@@ -324,7 +362,6 @@ class Panel117(AnalysisPanelBase):
         ]
         self.table_c.set_dataframe(pd.DataFrame(rows_c, columns=COLS_C))
 
-        # Tab D
         m_d = res_d["metrics"]
         self.card_d_n.set_value(fmt_int(res_d["case_count"]))
         self.card_d_d.set_value(fmt_int(m_d["denominator"]))
@@ -341,7 +378,6 @@ class Panel117(AnalysisPanelBase):
         ]
         self.table_d.set_dataframe(pd.DataFrame(rows_d, columns=COLS_D))
 
-        # Tab E
         m_e = res_e["metrics"]
         self.card_e_n.set_value(fmt_int(res_e["case_count"]))
         self.card_e_d.set_value(fmt_int(m_e["denominator"]))
@@ -359,14 +395,8 @@ class Panel117(AnalysisPanelBase):
         self.table_e.set_dataframe(pd.DataFrame(rows_e, columns=COLS_E))
 
         self._sync_explorer_btn()
-
-        # Emit 5 hasil terpisah sesuai kontrak
-        self.result_ready.emit(res_a)
-        self.result_ready.emit(res_b)
-        self.result_ready.emit(res_c)
-        self.result_ready.emit(res_d)
-        self.result_ready.emit(res_e)
-
+        for res in (res_a, res_b, res_c, res_d, res_e):
+            self.result_ready.emit(res)
         self.status_message.emit("Exercise 11.7 A-E selesai dihitung.")
 
     def _active_key_and_table(self):
