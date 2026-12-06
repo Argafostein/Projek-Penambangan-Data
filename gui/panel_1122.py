@@ -21,7 +21,13 @@ class Panel1122(AnalysisPanelBase):
         super().__init__(parent)
         self.result = None
         root = QVBoxLayout(self)
-        root.addWidget(QLabel("<h2>Exercise 11.22 - O_Cancelled kemudian O_Accepted</h2>"))
+        root.addWidget(QLabel("<h2>Exercise 11.22 - O_Cancelled kemudian O_Accepted [Preset BPIC17]</h2>"))
+        self.scope_banner = QLabel(
+            "<b>Catatan Preset BPIC17:</b> Latihan ini dirancang khusus untuk aktivitas BPIC17 "
+            "<code>O_Cancelled</code> dan <code>O_Accepted</code>."
+        )
+        self.scope_banner.setWordWrap(True)
+        root.addWidget(self.scope_banner)
         rule = QLabel(
             "Pertanyaan: adakah O_Cancelled yang kemudian diikuti O_Accepted, dan berapa persentase case-nya?<br>"
             f"<b>Aturan:</b> {FILTER_RULE}"
@@ -70,6 +76,20 @@ class Panel1122(AnalysisPanelBase):
         self.result = None
         self._clear_view()
         self.run_btn.setEnabled(self.log is not None)
+        if self.log is not None:
+            acts = set(self.log.activities)
+            missing = [a for a in ("O_Cancelled", "O_Accepted") if a not in acts]
+            if missing:
+                self.scope_banner.setText(
+                    f"<b>Catatan General-Purpose:</b> Log aktif (<code>{self.log.file_name}</code>) "
+                    f"tidak memuat aktivitas preset BPIC17 ({', '.join(missing)}); "
+                    "hasil 0 case mencerminkan kondisi aktual log."
+                )
+            else:
+                self.scope_banner.setText(
+                    "<b>Catatan Preset BPIC17:</b> Latihan ini dirancang khusus untuk aktivitas BPIC17 "
+                    "<code>O_Cancelled</code> dan <code>O_Accepted</code>."
+                )
 
     def run(self) -> None:
         if self.log is None:

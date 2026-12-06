@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<log xes.version="1.0" xmlns="http://www.xes-standard.org/">
+  <trace>
+    <string key="concept:name" value="PAT_01"/>
+    <event>
+      <string key="concept:name" value="Register_Patient"/>
+      <date key="time:timestamp" value="2025-02-01T08:00:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Triage"/>
+      <date key="time:timestamp" value="2025-02-01T08:00:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Lab_Test"/>
+      <date key="time:timestamp" value="2025-02-01T09:00:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Doctor_Consult"/>
+      <date key="time:timestamp" value="2025-02-01T10:00:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Discharge"/>
+      <date key="time:timestamp" value="2025-02-01T11:00:00.000+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="PAT_02"/>
+    <event>
+      <string key="concept:name" value="Register_Patient"/>
+      <date key="time:timestamp" value="2025-02-02T08:00:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Triage"/>
+      <date key="time:timestamp" value="2025-02-02T08:30:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Doctor_Consult"/>
+      <date key="time:timestamp" value="2025-02-02T09:30:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Lab_Test"/>
+      <date key="time:timestamp" value="2025-02-02T10:00:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Doctor_Consult"/>
+      <date key="time:timestamp" value="2025-02-02T11:00:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Discharge"/>
+      <date key="time:timestamp" value="2025-02-02T12:00:00.000+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="PAT_03"/>
+    <event>
+      <string key="concept:name" value="Register_Patient"/>
+      <date key="time:timestamp" value="2025-02-03T08:00:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Triage"/>
+      <date key="time:timestamp" value="2025-02-03T08:15:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Doctor_Consult"/>
+      <date key="time:timestamp" value="2025-02-03T09:00:00.000+00:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="Discharge"/>
+      <date key="time:timestamp" value="2025-02-03T09:30:00.000+00:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="PAT_04"/>
+    <event>
+      <string key="concept:name" value="Register_Patient"/>
+      <date key="time:timestamp" value="2025-02-04T08:00:00.000+00:00"/>
+    </event>
+  </trace>
+</log>

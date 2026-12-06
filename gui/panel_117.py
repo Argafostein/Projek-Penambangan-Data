@@ -45,7 +45,14 @@ class Panel117(AnalysisPanelBase):
         self.results: dict[str, dict] = {}
 
         root = QVBoxLayout(self)
-        root.addWidget(QLabel("<h2>Exercise 11.7 - Analisis Kasus &amp; Cycle Time (A-E)</h2>"))
+        root.addWidget(QLabel("<h2>Exercise 11.7 - Analisis Kasus &amp; Cycle Time (A-E) [Preset BPIC17]</h2>"))
+        self.scope_banner = QLabel(
+            "<b>Catatan Preset BPIC17:</b> Butir 11.7 A &amp; B berlaku umum untuk seluruh event log, "
+            "sedangkan 11.7 C/D/E dirancang khusus untuk aktivitas BPIC17 "
+            "(<code>O_Accepted</code>, <code>O_Refused</code>, <code>O_Cancelled</code>)."
+        )
+        self.scope_banner.setWordWrap(True)
+        root.addWidget(self.scope_banner)
 
         buttons = QHBoxLayout()
         self.run_btn = QPushButton("Jalankan analisis 11.7 A-E")
@@ -224,6 +231,22 @@ class Panel117(AnalysisPanelBase):
         self.results = {}
         self._clear_view()
         self.run_btn.setEnabled(self.log is not None)
+        if self.log is not None:
+            acts = set(self.log.activities)
+            missing_bpic = [a for a in ("O_Accepted", "O_Refused", "O_Cancelled") if a not in acts]
+            if len(missing_bpic) == 3:
+                self.scope_banner.setText(
+                    f"<b>Catatan General-Purpose:</b> Log aktif (<code>{self.log.file_name}</code>) "
+                    "tidak memuat aktivitas preset BPIC17 (<code>O_Accepted</code>, <code>O_Refused</code>, "
+                    "<code>O_Cancelled</code>). Butir 11.7 A &amp; B tetap dihitung valid, sedangkan "
+                    "11.7 C/D/E secara aktual akan bernilai 0 case (N/A mean cycle time)."
+                )
+            else:
+                self.scope_banner.setText(
+                    "<b>Catatan Preset BPIC17:</b> Butir 11.7 A &amp; B berlaku umum untuk seluruh event log, "
+                    "sedangkan 11.7 C/D/E dirancang khusus untuk aktivitas BPIC17 "
+                    "(<code>O_Accepted</code>, <code>O_Refused</code>, <code>O_Cancelled</code>)."
+                )
 
     def run(self) -> None:
         if self.log is None:
