@@ -12,6 +12,7 @@ analisis (Arga, Lintang, Ida) membaca DataFrame ``LogData.df`` dengan kolom stan
 """
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass
 from functools import cached_property
@@ -61,6 +62,55 @@ class LogData:
         return int(len(self.df))
 
     @cached_property
+    def n_activities(self) -> int:
+        return int(self.df["activity"].nunique())
+
+    @cached_property
+    def activities(self) -> list[str]:
+        """Daftar aktivitas unik (diurutkan alfabetis)."""
+        return sorted(str(a) for a in self.df["activity"].unique())
+
+    @cached_property
+    def first_timestamp(self) -> pd.Timestamp:
+        return self.df["timestamp"].min()
+
+    @cached_property
+    def last_timestamp(self) -> pd.Timestamp:
+        return self.df["timestamp"].max()
+
+    @cached_property
+    def fingerprint(self) -> str:
+        """Fingerprint SHA-256 deterministik atas konten kanonik log (case_id, activity, timestamp, position)."""
+        ordered = self.df.sort_values(["case_id", "position"], kind="mergesort")
+        h = hashlib.sha256()
+        for cid, act, ts, pos in zip(
+            ordered["case_id"],
+            ordered["activity"],
+            ordered["timestamp"].astype(str),
+            ordered["position"],
+        ):
+            h.update(f"{cid}\t{act}\t{ts}\t{pos}\n".encode("utf-8"))
+        return h.hexdigest()
+
+    @property
+    def attribute_mapping(self) -> dict[str, str]:
+        return {
+            "case:concept:name": "Case ID (wajib)",
+            "concept:name": "Activity (wajib)",
+            "time:timestamp": "Timestamp (wajib)",
+            "lifecycle:transition": (
+                "Lifecycle (opsional - terdeteksi)"
+                if self.has_lifecycle
+                else "Lifecycle (opsional - tidak tersedia)"
+            ),
+            "org:resource": (
+                "Resource (opsional - terdeteksi)"
+                if self.has_resource
+                else "Resource (opsional - tidak tersedia)"
+            ),
+        }
+
+    @cached_property
     def case_index(self) -> pd.DataFrame:
         """Daftar seluruh case beserta jumlah event-nya (urutan kemunculan di log)."""
         return (
@@ -71,6 +121,11 @@ class LogData:
         """Urutan event satu case (urut berdasarkan position)."""
         t = self.df[self.df["case_id"] == str(case_id)]
         return t.sort_values("position")[TRACE_COLUMNS].reset_index(drop=True)
+
+
+def _is_blank_or_na(series: pd.Series) -> pd.Series:
+    """True untuk nilai NaN/None atau string kosong/whitespace."""
+    return series.isna() | series.map(lambda v: isinstance(v, str) and v.strip() == "")
 
 
 def _blank_to_nan(series: pd.Series) -> pd.Series:
@@ -102,12 +157,12 @@ def build_log_data(raw: pd.DataFrame, path: str = "(memori)", progress: Progress
         if col not in df.columns:
             df[col] = pd.Series([None] * len(df), index=df.index, dtype="object")
 
-    n_bad = int(df["case_id"].isna().sum())
+    n_bad = int(_is_blank_or_na(df["case_id"]).sum())
     if n_bad:
-        raise LogLoadError(f"{n_bad} event tidak memiliki case ID (case:concept:name).")
-    n_bad = int(df["activity"].isna().sum())
+        raise LogLoadError(f"{n_bad} event memiliki case ID kosong atau tidak valid (case:concept:name).")
+    n_bad = int(_is_blank_or_na(df["activity"]).sum())
     if n_bad:
-        raise LogLoadError(f"{n_bad} event tidak memiliki nama aktivitas (concept:name).")
+        raise LogLoadError(f"{n_bad} event memiliki nama aktivitas kosong atau tidak valid (concept:name).")
 
     ts = pd.to_datetime(df["timestamp"], utc=True, errors="coerce")
     n_bad = int(ts.isna().sum())
@@ -140,14 +195,14 @@ def load_log(path: str, progress: Progress = None) -> LogData:
     if not path or not os.path.isfile(path):
         raise LogLoadError(f"File tidak ditemukan: {path}")
     if not path.lower().endswith((".xes", ".xes.gz")):
-        raise LogLoadError("Format file tidak didukung. Pilih file berekstensi .xes.")
+        raise LogLoadError("Format file tidak didukung. Pilih file berekstensi .xes atau .xes.gz.")
 
     try:
         import pm4py
     except ImportError as exc:
         raise LogLoadError("PM4Py belum terpasang. Jalankan: pip install pm4py") from exc
 
-    say("Membaca file XES dengan PM4Py (file BPIC17 besar, mohon tunggu)...")
+    say("Membaca file XES dengan PM4Py (mohon tunggu untuk log berukuran besar)...")
     try:
         raw = pm4py.read_xes(path)
         if not isinstance(raw, pd.DataFrame):

@@ -18,9 +18,16 @@ class OverviewPanel(AnalysisPanelBase):
         cards = QHBoxLayout()
         self.card_cases = MetricCard("Total case")
         self.card_events = MetricCard("Total event")
+        self.card_activities = MetricCard("Unique aktivitas")
         self.card_range = MetricCard("Rentang waktu (UTC)")
         self.card_mean = MetricCard("Rata-rata cycle time")
-        for c in (self.card_cases, self.card_events, self.card_range, self.card_mean):
+        for c in (
+            self.card_cases,
+            self.card_events,
+            self.card_activities,
+            self.card_range,
+            self.card_mean,
+        ):
             cards.addWidget(c)
         root.addLayout(cards)
 
@@ -49,7 +56,13 @@ class OverviewPanel(AnalysisPanelBase):
             run_task(compute_overview, log, on_success=self._show, on_error=self._failed)
 
     def reset(self) -> None:
-        for c in (self.card_cases, self.card_events, self.card_range, self.card_mean):
+        for c in (
+            self.card_cases,
+            self.card_events,
+            self.card_activities,
+            self.card_range,
+            self.card_mean,
+        ):
             c.set_value("-")
         self.activity_table.clear()
         self.case_table.clear()
@@ -63,8 +76,9 @@ class OverviewPanel(AnalysisPanelBase):
         self.state_label.setText("")
         self.card_cases.set_value(fmt_int(ov.total_cases))
         self.card_events.set_value(fmt_int(ov.total_events))
+        self.card_activities.set_value(fmt_int(ov.total_activities))
         self.card_range.set_value(
-            f"{ov.first_timestamp:%Y-%m-%d} s/d {ov.last_timestamp:%Y-%m-%d}"
+            f"{ov.first_timestamp:%Y-%m-%d %H:%M} s/d {ov.last_timestamp:%Y-%m-%d %H:%M}"
         )
         self.card_mean.set_value(
             "-" if ov.mean_cycle_days is None else f"{ov.mean_cycle_days:.4f} hari"

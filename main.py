@@ -8,7 +8,7 @@ from gui.main_window import MainWindow
 
 def main() -> int:
     app = QApplication(sys.argv)
-    app.setApplicationName("BPIC17 Event Log Analyzer")
+    app.setApplicationName("Process Mining Studio — PM4Py Desktop Analyzer")
     window = MainWindow()
     window.show()
     return app.exec()

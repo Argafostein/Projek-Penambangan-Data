@@ -45,7 +45,13 @@ class Panel1115_1118(AnalysisPanelBase):
         self._df_1118 = pd.DataFrame(columns=COLS_1118)
 
         root = QVBoxLayout(self)
-        root.addWidget(QLabel("<h2>Exercise 11.15 &amp; 11.18 - Repeated Complete &amp; Same Resource</h2>"))
+        root.addWidget(QLabel("<h2>Exercise 11.15 &amp; 11.18 - Repeated Complete &amp; Same Resource [Preset BPIC17]</h2>"))
+        self.scope_banner = QLabel(
+            "<b>Catatan Preset BPIC17:</b> Latihan ini dirancang khusus untuk aktivitas BPIC17 "
+            "<code>W_Assess Potential Fraud</code> beserta atribut <code>lifecycle:transition</code> dan <code>org:resource</code>."
+        )
+        self.scope_banner.setWordWrap(True)
+        root.addWidget(self.scope_banner)
 
         buttons = QHBoxLayout()
         self.run_btn = QPushButton("Jalankan analisis 11.15 & 11.18")
@@ -161,6 +167,26 @@ class Panel1115_1118(AnalysisPanelBase):
         self.resource_filter.clear()
         self._clear_view()
         self.run_btn.setEnabled(self.log is not None)
+        if self.log is not None:
+            has_target = "W_Assess Potential Fraud" in self.log.activities
+            notes = []
+            if not has_target:
+                notes.append("aktivitas preset <code>W_Assess Potential Fraud</code> tidak ditemukan")
+            if not self.log.has_lifecycle:
+                notes.append("atribut <code>lifecycle:transition</code> tidak tersedia")
+            if not self.log.has_resource:
+                notes.append("atribut <code>org:resource</code> tidak tersedia")
+            if notes:
+                self.scope_banner.setText(
+                    f"<b>Catatan General-Purpose:</b> Pada log aktif (<code>{self.log.file_name}</code>), "
+                    + "; ".join(notes)
+                    + ". Hasil 0 case mencerminkan kondisi aktual log."
+                )
+            else:
+                self.scope_banner.setText(
+                    "<b>Catatan Preset BPIC17:</b> Latihan ini dirancang khusus untuk aktivitas BPIC17 "
+                    "<code>W_Assess Potential Fraud</code> beserta atribut <code>lifecycle:transition</code> dan <code>org:resource</code>."
+                )
 
     def run(self) -> None:
         if self.log is None:

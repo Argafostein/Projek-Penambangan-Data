@@ -15,6 +15,7 @@ class Overview:
     source: LogData                 # log yang dianalisis (untuk mendeteksi hasil usang)
     total_cases: int
     total_events: int
+    total_activities: int
     first_timestamp: pd.Timestamp
     last_timestamp: pd.Timestamp
     mean_cycle_days: Optional[float]
@@ -42,6 +43,7 @@ def compute_overview(log: LogData) -> Overview:
         source=log,
         total_cases=int(df["case_id"].nunique()),
         total_events=int(len(df)),
+        total_activities=int(df["activity"].nunique()),
         first_timestamp=df["timestamp"].min(),
         last_timestamp=df["timestamp"].max(),
         mean_cycle_days=float(durations.mean()) if len(durations) else None,
