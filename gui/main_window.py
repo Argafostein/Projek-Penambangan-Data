@@ -1,11 +1,14 @@
-"""Jendela utama: navigasi terstruktur, status bar, pemuatan log non-blocking, dan perekat antar panel."""
+"""Jendela utama aplikasi desktop Process Mining Studio dengan design system terpusat."""
 from __future__ import annotations
 
 import importlib
 
-from PySide6.QtCore import Qt
+import pm4py
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QFont, QKeySequence
 from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -26,6 +29,8 @@ from gui.panel_dataset import DatasetPanel
 from gui.panel_discovery import DiscoveryPanel
 from gui.panel_export import ExportPanel
 from gui.panel_overview import OverviewPanel
+from gui.theme import APP_STYLESHEET, make_icon
+from gui.widgets import fmt_int
 from gui.workers import run_task, shutdown_tasks
 from utils.versions import get_versions
 
@@ -58,11 +63,18 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(APP_TITLE)
-        self.resize(1280, 820)
+        self.resize(1366, 800)
+        self.setMinimumSize(1080, 680)
         self.log: LogData | None = None
         self._log_generation_id = 0
         self.results: dict = {}
         self._loading = False
+
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(APP_STYLESHEET)
+        else:
+            self.setStyleSheet(APP_STYLESHEET)
 
         self.dataset_panel = DatasetPanel()
         self.overview_panel = OverviewPanel()
@@ -73,20 +85,20 @@ class MainWindow(QMainWindow):
         self.explorer = CaseExplorer()
         self.export_panel = ExportPanel()
 
-        self.nav_entries: list[tuple[str, QWidget | None]] = [
-            ("General Analysis", None),
-            ("  Dataset & Status", self.dataset_panel),
-            ("  Event Log Overview", self.overview_panel),
-            ("  Process Discovery & Evaluation", self.discovery_panel),
-            ("BPIC17 Exercises", None),
-            ("  Exercise 11.7", self.panel_117),
-            ("  Exercise 11.15 & 11.18", self.panel_1115),
-            ("  Exercise 11.22", self.panel_1122),
-            ("Utilities", None),
-            ("  Case Explorer", self.explorer),
-            ("  Export", self.export_panel),
+        self.nav_entries: list[tuple[str, str, QWidget | None]] = [
+            ("GENERAL ANALYSIS", "", None),
+            ("Dataset & Status", "dataset", self.dataset_panel),
+            ("Event Log Overview", "overview", self.overview_panel),
+            ("Process Discovery & Evaluation", "discovery", self.discovery_panel),
+            ("BPIC17 EXERCISES", "", None),
+            ("Exercise 11.7", "exercise", self.panel_117),
+            ("Exercise 11.15 & 11.18", "exercise", self.panel_1115),
+            ("Exercise 11.22", "exercise", self.panel_1122),
+            ("UTILITIES", "", None),
+            ("Case Explorer", "explorer", self.explorer),
+            ("Export", "export", self.export_panel),
         ]
-        self.pages = [(label.strip(), widget) for label, widget in self.nav_entries if widget is not None]
+        self.pages = [(label, widget) for label, _, widget in self.nav_entries if widget is not None]
         self.analysis_panels = [
             self.overview_panel,
             self.discovery_panel,
@@ -95,37 +107,94 @@ class MainWindow(QMainWindow):
             self.panel_1122,
         ]
 
+        # ---- Sidebar Navigasi Navy ----
+        sidebar = QFrame()
+        sidebar.setObjectName("sidebarContainer")
+        sidebar.setFixedWidth(268)
+        sb_layout = QVBoxLayout(sidebar)
+        sb_layout.setContentsMargins(0, 0, 0, 0)
+        sb_layout.setSpacing(0)
+
+        brand = QLabel("PROCESS MINING STUDIO")
+        brand.setObjectName("sidebarBrand")
+        sub_brand = QLabel("PM4Py Desktop Analyzer")
+        sub_brand.setObjectName("sidebarSubBrand")
+        sb_layout.addWidget(brand)
+        sb_layout.addWidget(sub_brand)
+
         self.nav = QListWidget()
-        self.nav.setFixedWidth(255)
+        self.nav.setObjectName("navSidebar")
+        self.nav.setIconSize(QSize(16, 16))
+        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.stack = QStackedWidget()
         self._widget_to_nav_row: dict[QWidget, int] = {}
         self._nav_row_to_widget: dict[int, QWidget] = {}
 
         header_font = QFont()
         header_font.setBold(True)
-        for label, widget in self.nav_entries:
+        header_font.setPointSize(8)
+        for label, icon_kind, widget in self.nav_entries:
             item = QListWidgetItem(label)
             row = self.nav.count()
             if widget is None:
                 item.setFlags(Qt.ItemFlag.NoItemFlags)
                 item.setFont(header_font)
+                item.setForeground(Qt.GlobalColor.gray)
             else:
+                item.setIcon(make_icon(icon_kind, "#E2E8F0", 16))
                 self.stack.addWidget(widget)
                 self._widget_to_nav_row[widget] = row
                 self._nav_row_to_widget[row] = widget
             self.nav.addItem(item)
 
         self.nav.currentRowChanged.connect(self._on_nav_row_changed)
+        sb_layout.addWidget(self.nav, 1)
+
+        # ---- Area Konten Kanan (Header + Stack) ----
+        right_shell = QWidget()
+        right_layout = QVBoxLayout(right_shell)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(0)
+
+        app_header = QFrame()
+        app_header.setObjectName("appHeader")
+        hdr_layout = QHBoxLayout(app_header)
+        hdr_layout.setContentsMargins(18, 10, 18, 10)
+        hdr_layout.setSpacing(10)
+
+        hdr_left = QVBoxLayout()
+        hdr_left.setSpacing(1)
+        hdr_title = QLabel("Process Mining Studio")
+        hdr_title.setObjectName("appHeaderTitle")
+        hdr_sub = QLabel("General-Purpose Event Log Analysis, Process Discovery & Conformance Workbench")
+        hdr_sub.setObjectName("appHeaderSubtitle")
+        hdr_left.addWidget(hdr_title)
+        hdr_left.addWidget(hdr_sub)
+
+        self.header_dataset_pill = QLabel("Dataset: Belum dimuat")
+        self.header_dataset_pill.setObjectName("headerPill")
+        self.header_pm4py_pill = QLabel(f"PM4Py {pm4py.__version__}")
+        self.header_pm4py_pill.setObjectName("headerPill")
+
+        hdr_layout.addLayout(hdr_left, 1)
+        hdr_layout.addWidget(self.header_dataset_pill)
+        hdr_layout.addWidget(self.header_pm4py_pill)
+
+        right_layout.addWidget(app_header)
+        right_layout.addWidget(self.stack, 1)
 
         central = QWidget()
         layout = QHBoxLayout(central)
-        layout.addWidget(self.nav)
-        layout.addWidget(self.stack, 1)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(sidebar)
+        layout.addWidget(right_shell, 1)
         self.setCentralWidget(central)
 
         self.status_label = QLabel("Siap. Impor file XES / XES.GZ untuk memulai.")
         self.progress = QProgressBar()
-        self.progress.setFixedWidth(160)
+        self.progress.setFixedWidth(180)
+        self.progress.setFixedHeight(14)
         self.progress.setRange(0, 0)  # indeterminate: PM4Py tidak melaporkan persentase
         self.progress.hide()
         self.statusBar().addWidget(self.status_label, 1)
@@ -133,6 +202,7 @@ class MainWindow(QMainWindow):
 
         self.dataset_panel.file_chosen.connect(self.load_file)
         self.discovery_panel.experiment_updated.connect(self.export_panel.set_experiment)
+        self.discovery_panel.busy_changed.connect(self._on_discovery_busy)
         for panel in self.analysis_panels:
             if hasattr(panel, "result_ready"):
                 panel.result_ready.connect(self.register_result)
@@ -180,6 +250,9 @@ class MainWindow(QMainWindow):
         if text:
             self.status_label.setText(text)
 
+    def _on_discovery_busy(self, busy: bool) -> None:
+        self.progress.setVisible(busy or self._loading)
+
     def load_file(self, path: str) -> None:
         if self._loading:
             return
@@ -191,9 +264,9 @@ class MainWindow(QMainWindow):
             )
             return
         self._loading = True
-        self.dataset_panel.set_busy(True)
+        self.dataset_panel.set_busy(True, "Loading dataset...")
         self.dataset_panel.append_message(f"Mulai mengimpor: {path}")
-        self._set_busy(True, "Mengimpor file event log...")
+        self._set_busy(True, "Loading dataset...")
         run_task(
             load_log,
             path,
@@ -222,9 +295,12 @@ class MainWindow(QMainWindow):
         self.export_panel.set_experiment(None, None)
         self.dataset_panel.set_busy(False)
         self.dataset_panel.show_loaded(log)
+        self.header_dataset_pill.setText(
+            f"Dataset: {log.file_name} ({fmt_int(log.n_cases)} cases · {fmt_int(log.n_events)} events)"
+        )
         self._set_busy(
             False,
-            f"Impor selesai: {log.n_cases:,} case, {log.n_events:,} event, {log.n_activities:,} aktivitas.",
+            f"Completed: {log.n_cases:,} case, {log.n_events:,} event, {log.n_activities:,} aktivitas.",
         )
         self.show_page(self.overview_panel)
 
@@ -232,7 +308,7 @@ class MainWindow(QMainWindow):
         self._loading = False
         self.dataset_panel.set_busy(False)
         self.dataset_panel.show_error(message)
-        self._set_busy(False, "Impor gagal. Log sebelumnya (jika ada) tetap aktif.")
+        self._set_busy(False, "Failed: Impor gagal. Log sebelumnya (jika ada) tetap aktif.")
         QMessageBox.critical(
             self,
             "Gagal mengimpor",

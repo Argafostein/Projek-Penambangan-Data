@@ -49,7 +49,7 @@ def capture_all():
     app = QApplication.instance() or QApplication(sys.argv)
 
     win = MainWindow()
-    win.resize(1280, 820)
+    win.resize(1366, 800)
     win.show()
     wait_events(app, 10)
 
@@ -133,10 +133,12 @@ def capture_all():
         wait_until(app, lambda: dp.discovery is not None and not dp.is_busy(), timeout=60)
         dp.run_evaluation()
         wait_until(app, lambda: dp.evaluation is not None and not dp.is_busy(), timeout=90)
+        dp.scroll.verticalScrollBar().setValue(0)
         dp.tabs.setCurrentIndex(0)
         wait_events(app, 10)
         win.grab().save(str(OUT_DIR / "12_sepsis_alpha_petri.png"))
-        dp.tabs.setCurrentIndex(1)
+        dp.scroll.ensureWidgetVisible(dp.interp_text, 0, 40)
+        dp.tabs.setCurrentIndex(0)
         wait_events(app, 8)
         win.grab().save(str(OUT_DIR / "13_sepsis_alpha_eval.png"))
 
@@ -146,10 +148,12 @@ def capture_all():
         wait_until(app, lambda: dp.discovery is not None and not dp.is_busy(), timeout=60)
         dp.run_evaluation()
         wait_until(app, lambda: dp.evaluation is not None and not dp.is_busy(), timeout=120)
+        dp.scroll.verticalScrollBar().setValue(0)
         dp.tabs.setCurrentIndex(0)
         wait_events(app, 10)
         win.grab().save(str(OUT_DIR / "14_sepsis_inductive_petri.png"))
-        dp.tabs.setCurrentIndex(1)
+        dp.scroll.ensureWidgetVisible(dp.interp_text, 0, 40)
+        dp.tabs.setCurrentIndex(0)
         wait_events(app, 8)
         win.grab().save(str(OUT_DIR / "15_sepsis_inductive_eval.png"))
 

@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QTabWidget, QVBoxLayout
 
 from core.overview import Overview, compute_overview
 from gui.panel_base import AnalysisPanelBase
-from gui.widgets import MetricCard, SearchableTable, fmt_int
+from gui.widgets import MetricCard, SearchableTable, SectionCard, build_page_header, fmt_int
 from gui.workers import run_task
 
 
@@ -13,9 +13,18 @@ class OverviewPanel(AnalysisPanelBase):
     def __init__(self, parent=None):
         super().__init__(parent)
         root = QVBoxLayout(self)
-        root.addWidget(QLabel("<h2>Overview Event Log</h2>"))
+        root.setContentsMargins(20, 16, 20, 20)
+        root.setSpacing(12)
+
+        root.addWidget(
+            build_page_header(
+                "Event Log Overview",
+                "Statistika deskriptif proses bisnis, distribusi aktivitas, serta durasi full-trace setiap case (UTC).",
+            )
+        )
 
         cards = QHBoxLayout()
+        cards.setSpacing(10)
         self.card_cases = MetricCard("Total case")
         self.card_events = MetricCard("Total event")
         self.card_activities = MetricCard("Unique aktivitas")
@@ -31,15 +40,17 @@ class OverviewPanel(AnalysisPanelBase):
             cards.addWidget(c)
         root.addLayout(cards)
 
+        info_card = SectionCard()
         note = QLabel(
-            "Cycle time = timestamp event terakhir - event pertama pada tiap case. "
-            "Satuan: hari (1 hari = 24 jam), ditampilkan 4 desimal, disimpan penuh. "
-            "Seluruh timestamp dinormalisasi ke UTC."
+            "Cycle time = timestamp event terakhir − event pertama pada trace lengkap tiap case "
+            "(1 hari = 24 jam, ditampilkan 4 desimal, disimpan penuh). Seluruh timestamp dinormalisasi ke UTC."
         )
         note.setWordWrap(True)
-        root.addWidget(note)
-        self.state_label = QLabel("Impor file XES terlebih dahulu.")
-        root.addWidget(self.state_label)
+        note.setObjectName("mutedText")
+        self.state_label = QLabel("Impor file XES / XES.GZ terlebih dahulu untuk melihat overview.")
+        info_card.body.addWidget(note)
+        info_card.body.addWidget(self.state_label)
+        root.addWidget(info_card)
 
         tabs = QTabWidget()
         self.activity_table = SearchableTable("Cari aktivitas...")
@@ -66,14 +77,16 @@ class OverviewPanel(AnalysisPanelBase):
             c.set_value("-")
         self.activity_table.clear()
         self.case_table.clear()
+        if self.log is None:
+            self.state_label.setText("Impor file XES / XES.GZ terlebih dahulu untuk melihat overview.")
 
     def _failed(self, message: str) -> None:
         self.state_label.setText("Overview gagal: " + message)
 
     def _show(self, ov: Overview) -> None:
-        if ov.source is not self.log:  # hasil dari file lama, abaikan
+        if ov.source is not self.log:
             return
-        self.state_label.setText("")
+        self.state_label.setText("Overview aktual dari log aktif siap ditinjau.")
         self.card_cases.set_value(fmt_int(ov.total_cases))
         self.card_events.set_value(fmt_int(ov.total_events))
         self.card_activities.set_value(fmt_int(ov.total_activities))

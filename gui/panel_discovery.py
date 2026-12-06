@@ -1,4 +1,4 @@
-"""F09–F12 (sisi GUI) - Panel Process Discovery, Visualisasi Petri Net, Soundness & Evaluasi Kualitas."""
+"""F09–F12 (sisi GUI) - Halaman utama Process Discovery, Visualisasi Petri Net, Soundness & Evaluasi Kualitas."""
 from __future__ import annotations
 
 from typing import Optional
@@ -7,18 +7,18 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFileDialog,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from core.model_evaluation import EvaluationResult, evaluate_model
+from core.model_evaluation import DIMENSION_DEFINITIONS, EvaluationResult, evaluate_model
 from core.petri_visualizer import RenderedPetriNet, render_petri_net
 from core.process_discovery import (
     ALGORITHM_ALPHA,
@@ -28,7 +28,15 @@ from core.process_discovery import (
 )
 from gui.panel_base import AnalysisPanelBase
 from gui.petri_net_viewer import PetriNetViewer
-from gui.widgets import MetricCard, fmt_int
+from gui.theme import TEXT_PRIMARY, make_icon
+from gui.widgets import (
+    MetricCard,
+    QualityMetricCard,
+    SectionCard,
+    StatusBadge,
+    build_page_header,
+    fmt_int,
+)
 from gui.workers import run_task
 from utils.experiment_export import (
     export_evaluation_csv,
@@ -48,8 +56,11 @@ STATE_PARTIAL_FAILURE = "Partial Failure"
 STATE_FAILED = "Failed"
 
 
-def _discovery_task(log, algorithm_key: str, generation_id: int):
+def _discovery_task(log, algorithm_key: str, generation_id: int, progress=None):
+    say = progress or (lambda _msg: None)
+    say("Running discovery...")
     discovery = discover_petri_net(log, algorithm_key, log_generation_id=generation_id)
+    say("Rendering Petri net...")
     rendered = render_petri_net(
         discovery.net,
         discovery.initial_marking,
@@ -65,11 +76,10 @@ def _evaluation_task(discovery: DiscoveryResult, progress=None):
 
 
 class DiscoveryPanel(AnalysisPanelBase):
-    """Panel terintegrasi untuk Process Discovery (F09), Petri Net Viewer (F10),
-    Soundness (F11), serta Empat Dimensi Kualitas Model (F12).
-    """
+    """Panel utama Tahap 2 dengan urutan hierarkis A–K sesuai design system."""
 
     experiment_updated = Signal(object, object)  # (DiscoveryResult | None, EvaluationResult | None)
+    busy_changed = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -80,97 +90,90 @@ class DiscoveryPanel(AnalysisPanelBase):
         self.rendered: Optional[RenderedPetriNet] = None
         self.evaluation: Optional[EvaluationResult] = None
 
-        root = QVBoxLayout(self)
-        root.setSpacing(8)
-        root.addWidget(QLabel("<h2>Process Discovery &amp; Model Evaluation</h2>"))
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
 
-        # Informasi Log Aktif & Konfigurasi
-        info_frame = QFrame()
-        info_frame.setObjectName("discoveryInfo")
-        info_frame.setStyleSheet("#discoveryInfo{border:1px solid palette(mid);border-radius:6px;}")
-        info_layout = QVBoxLayout(info_frame)
-        info_layout.setContentsMargins(10, 8, 10, 8)
-        self.log_info_label = QLabel("Log aktif: Belum ada log dimuat.")
-        self.log_info_label.setWordWrap(True)
-        self.config_label = QLabel(
-            "Konfigurasi: Alpha Miner (default) | Inductive Miner (noise_threshold=0.0) | "
-            "Preprocessing deterministik tanpa filtering tersembunyi."
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        outer.addWidget(self.scroll)
+
+        container = QWidget()
+        self.scroll.setWidget(container)
+        root = QVBoxLayout(container)
+        root.setContentsMargins(20, 16, 20, 20)
+        root.setSpacing(12)
+
+        # ---- A. Page Header ----
+        root.addWidget(
+            build_page_header(
+                "Process Discovery & Model Evaluation",
+                "Temukan model Petri net dengan Alpha Miner atau Inductive Miner, lalu verifikasi soundness dan empat dimensi kualitas model via PM4Py.",
+            )
         )
-        self.config_label.setWordWrap(True)
-        info_layout.addWidget(self.log_info_label)
-        info_layout.addWidget(self.config_label)
-        root.addWidget(info_frame)
 
-        # Kontrol Algoritma & Aksi
+        # ---- B. Active Dataset Summary + C. Algorithm Config + D. Action Controls + E. Status ----
+        top_card = SectionCard("Konfigurasi Eksperimen & Eksekusi")
+        self.log_info_label = QLabel("Log aktif: Belum ada event log dimuat. Impor file XES/XES.GZ terlebih dahulu.")
+        self.log_info_label.setWordWrap(True)
+        top_card.body.addWidget(self.log_info_label)
+
         controls = QHBoxLayout()
-        controls.addWidget(QLabel("Algoritma:"))
+        controls.setSpacing(8)
+        algo_lbl = QLabel("Algoritma:")
+        algo_lbl.setObjectName("sectionHeading")
         self.algo_combo = QComboBox()
+        self.algo_combo.setMinimumWidth(280)
         self.algo_combo.addItem("Alpha Miner (default)", ALGORITHM_ALPHA)
         self.algo_combo.addItem("Inductive Miner (noise_threshold=0.0)", ALGORITHM_INDUCTIVE)
         self.algo_combo.currentIndexChanged.connect(self._on_algorithm_changed)
-        controls.addWidget(self.algo_combo)
 
         self.run_discovery_btn = QPushButton("Run Discovery")
-        self.eval_btn = QPushButton("Check Soundness & Evaluate Model")
+        self.run_discovery_btn.setProperty("variant", "primary")
+        self.run_discovery_btn.setIcon(make_icon("play", "#FFFFFF", 14))
+        self.run_discovery_btn.setToolTip("Jalankan discovery Petri net pada log aktif menggunakan PM4Py")
+
+        self.eval_btn = QPushButton("Check Soundness && Evaluate Model")
+        self.eval_btn.setProperty("variant", "primary")
+        self.eval_btn.setIcon(make_icon("check", "#FFFFFF", 15))
+        self.eval_btn.setToolTip("Periksa soundness (Woflan) dan hitung fitness, precision, generalization, simplicity")
+
         self.reset_btn = QPushButton("Reset Model")
+        self.reset_btn.setIcon(make_icon("reset", TEXT_PRIMARY, 14))
+        self.reset_btn.setToolTip("Bersihkan model discovery dan evaluasi saat ini tanpa menghapus log aktif")
+
         self.run_discovery_btn.clicked.connect(self.run_discovery)
         self.eval_btn.clicked.connect(self.run_evaluation)
         self.reset_btn.clicked.connect(self.reset)
 
+        controls.addWidget(algo_lbl)
+        controls.addWidget(self.algo_combo)
         controls.addWidget(self.run_discovery_btn)
         controls.addWidget(self.eval_btn)
         controls.addWidget(self.reset_btn)
         controls.addStretch(1)
-        root.addLayout(controls)
+        top_card.body.addLayout(controls)
 
-        # Bar Status & Export Cepat
-        status_bar = QHBoxLayout()
+        status_row = QHBoxLayout()
+        status_row.setSpacing(10)
+        self.state_badge = StatusBadge(STATE_NO_LOG, "neutral")
         self.state_label = QLabel(f"Status: {STATE_NO_LOG}")
+        self.config_label = QLabel("")
+        self.config_label.setObjectName("mutedText")
+        self.config_label.setWordWrap(True)
         self.time_label = QLabel("Discovery time: -")
-        self.export_csv_btn = QPushButton("Export Evaluation CSV...")
-        self.export_json_btn = QPushButton("Export Experiment JSON...")
-        self.export_pnml_btn = QPushButton("Export PNML...")
-        self.export_csv_btn.clicked.connect(self._export_csv)
-        self.export_json_btn.clicked.connect(self._export_json)
-        self.export_pnml_btn.clicked.connect(self._export_pnml)
+        self.time_label.setObjectName("headerPill")
 
-        status_bar.addWidget(self.state_label, 1)
-        status_bar.addWidget(self.time_label)
-        status_bar.addWidget(self.export_csv_btn)
-        status_bar.addWidget(self.export_json_btn)
-        status_bar.addWidget(self.export_pnml_btn)
-        root.addLayout(status_bar)
+        status_row.addWidget(self.state_badge)
+        status_row.addWidget(self.state_label)
+        status_row.addWidget(self.config_label, 1)
+        status_row.addWidget(self.time_label)
+        top_card.body.addLayout(status_row)
+        root.addWidget(top_card)
 
-        # Kartu Ringkasan Utama (selalu terlihat)
-        cards = QHBoxLayout()
-        self.card_soundness = MetricCard("Soundness")
-        self.card_fitness = MetricCard("Fitness (log_fitness)")
-        self.card_precision = MetricCard("Precision")
-        self.card_generalization = MetricCard("Generalization")
-        self.card_simplicity = MetricCard("Simplicity")
-        for c in (
-            self.card_soundness,
-            self.card_fitness,
-            self.card_precision,
-            self.card_generalization,
-            self.card_simplicity,
-        ):
-            cards.addWidget(c)
-        root.addLayout(cards)
-
-        # Tab Konten Utama: Petri Net Viewer & Evaluasi/Diagnostik
-        self.tabs = QTabWidget()
-        self.tabs.addTab(self._build_viewer_tab(), "Petri Net & Struktur Model")
-        self.tabs.addTab(self._build_evaluation_tab(), "Diagnostik & Interpretasi Evaluasi")
-        root.addWidget(self.tabs, 1)
-
-        self._sync_ui_state()
-
-    def _build_viewer_tab(self) -> QWidget:
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
-
+        # ---- F. Interactive Petri Net Viewer + G. Structure & Markings ----
+        viewer_card = SectionCard("Visualisasi Petri Net & Struktur Model")
         struct_row = QHBoxLayout()
+        struct_row.setSpacing(8)
         self.card_places = MetricCard("Places")
         self.card_transitions = MetricCard("Transitions (Total)")
         self.card_visible = MetricCard("Visible Transitions")
@@ -184,34 +187,112 @@ class DiscoveryPanel(AnalysisPanelBase):
             self.card_arcs,
         ):
             struct_row.addWidget(c)
-        layout.addLayout(struct_row)
+        viewer_card.body.addLayout(struct_row)
 
-        self.marking_label = QLabel("Initial marking: - | Final marking: -")
+        self.marking_label = QLabel("Initial marking: -  |  Final marking: -")
+        self.marking_label.setObjectName("mutedText")
         self.marking_label.setWordWrap(True)
-        layout.addWidget(self.marking_label)
+        viewer_card.body.addWidget(self.marking_label)
 
         self.viewer = PetriNetViewer()
         self.viewer.export_png_requested.connect(self._export_png)
         self.viewer.export_svg_requested.connect(self._export_svg)
-        layout.addWidget(self.viewer, 1)
-        return tab
+        viewer_card.body.addWidget(self.viewer)
+        root.addWidget(viewer_card)
 
-    def _build_evaluation_tab(self) -> QWidget:
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
+        # ---- H. Soundness Status + I. Four Model Quality Cards ----
+        eval_card = SectionCard("Correctness (Soundness) & Empat Dimensi Kualitas Model")
 
-        layout.addWidget(QLabel("<b>Detail Metrik, Diagnostik PM4Py &amp; Status Evaluasi:</b>"))
-        self.diag_text = QPlainTextEdit()
-        self.diag_text.setReadOnly(True)
-        self.diag_text.setMinimumHeight(130)
-        layout.addWidget(self.diag_text, 1)
+        # Soundness banner/card
+        sound_row = QHBoxLayout()
+        sound_row.setSpacing(10)
+        self.card_soundness = MetricCard("Correctness · Soundness (pm4py.check_soundness)")
+        self.card_soundness.setMinimumWidth(260)
+        self.soundness_badge = StatusBadge("Not Evaluated", "neutral")
+        self.soundness_detail_label = QLabel(
+            "Menunggu evaluasi. Klik 'Check Soundness & Evaluate Model' setelah model discovery tersedia."
+        )
+        self.soundness_detail_label.setWordWrap(True)
+        self.soundness_detail_label.setObjectName("mutedText")
 
-        layout.addWidget(QLabel("<b>Interpretasi Aktual Model (Correctness &amp; Trade-off Kualitas):</b>"))
+        sound_info_col = QVBoxLayout()
+        sound_info_col.setSpacing(4)
+        badge_line = QHBoxLayout()
+        badge_line.addWidget(QLabel("<b>Status Formal Workflow Net:</b>"))
+        badge_line.addWidget(self.soundness_badge)
+        badge_line.addStretch(1)
+        sound_info_col.addLayout(badge_line)
+        sound_info_col.addWidget(self.soundness_detail_label)
+
+        sound_row.addWidget(self.card_soundness, 1)
+        sound_row.addLayout(sound_info_col, 2)
+        eval_card.body.addLayout(sound_row)
+
+        # 4 Kartu Kualitas Model
+        q_cards = QHBoxLayout()
+        q_cards.setSpacing(10)
+        self.card_fitness = QualityMetricCard("Fitness (log_fitness)", DIMENSION_DEFINITIONS["Fitness"])
+        self.card_precision = QualityMetricCard("Precision", DIMENSION_DEFINITIONS["Precision"])
+        self.card_generalization = QualityMetricCard("Generalization", DIMENSION_DEFINITIONS["Generalization"])
+        self.card_simplicity = QualityMetricCard("Simplicity", DIMENSION_DEFINITIONS["Simplicity"])
+        for c in (
+            self.card_fitness,
+            self.card_precision,
+            self.card_generalization,
+            self.card_simplicity,
+        ):
+            q_cards.addWidget(c)
+        eval_card.body.addLayout(q_cards)
+        root.addWidget(eval_card)
+
+        # ---- J. Diagnostics & Interpretation ----
+        detail_card = SectionCard("Diagnostik PM4Py & Interpretasi Aktual Model")
+        self.tabs = QTabWidget()
+
+        interp_tab = QWidget()
+        il = QVBoxLayout(interp_tab)
+        il.setContentsMargins(6, 6, 6, 6)
         self.interp_text = QPlainTextEdit()
         self.interp_text.setReadOnly(True)
-        self.interp_text.setMinimumHeight(130)
-        layout.addWidget(self.interp_text, 1)
-        return tab
+        self.interp_text.setMinimumHeight(150)
+        il.addWidget(self.interp_text)
+
+        diag_tab = QWidget()
+        dl = QVBoxLayout(diag_tab)
+        dl.setContentsMargins(6, 6, 6, 6)
+        self.diag_text = QPlainTextEdit()
+        self.diag_text.setReadOnly(True)
+        self.diag_text.setMinimumHeight(150)
+        dl.addWidget(self.diag_text)
+
+        self.tabs.addTab(interp_tab, "Interpretasi Aktual Model")
+        self.tabs.addTab(diag_tab, "Rincian Diagnostik && Parameter PM4Py")
+        detail_card.body.addWidget(self.tabs)
+        root.addWidget(detail_card)
+
+        # ---- K. Export Actions ----
+        export_card = SectionCard("Ekspor Model & Hasil Evaluasi Eksperimen")
+        exp_row = QHBoxLayout()
+        exp_row.setSpacing(8)
+        self.export_csv_btn = QPushButton("Export Evaluation CSV...")
+        self.export_json_btn = QPushButton("Export Experiment JSON...")
+        self.export_pnml_btn = QPushButton("Export Model PNML...")
+        for btn, tip in (
+            (self.export_csv_btn, "Ekspor ringkasan soundness dan 4 metrik kualitas ke CSV"),
+            (self.export_json_btn, "Ekspor konfigurasi, metadata discovery, dan hasil evaluasi ke JSON"),
+            (self.export_pnml_btn, "Ekspor model Petri net ke format standar PNML via PM4Py"),
+        ):
+            btn.setIcon(make_icon("export", TEXT_PRIMARY, 15))
+            btn.setToolTip(tip)
+            exp_row.addWidget(btn)
+        exp_row.addStretch(1)
+        self.export_csv_btn.clicked.connect(self._export_csv)
+        self.export_json_btn.clicked.connect(self._export_json)
+        self.export_pnml_btn.clicked.connect(self._export_pnml)
+        export_card.body.addLayout(exp_row)
+        root.addWidget(export_card)
+
+        self._sync_ui_state()
 
     def is_busy(self) -> bool:
         return self._busy
@@ -219,23 +300,29 @@ class DiscoveryPanel(AnalysisPanelBase):
     def current_state(self) -> str:
         return self._state
 
+    def _set_busy(self, busy: bool) -> None:
+        self._busy = busy
+        self.busy_changed.emit(busy)
+
     def set_log(self, log, generation_id: Optional[int] = None) -> None:
         self._log_generation_id = (
             generation_id if generation_id is not None else self._log_generation_id + 1
         )
         self.log = log
-        self._busy = False
+        self._set_busy(False)
         self._clear_model_and_eval()
         if log is None:
             self._state = STATE_NO_LOG
-            self.log_info_label.setText("Log aktif: Belum ada log dimuat.")
+            self.log_info_label.setText("Log aktif: Belum ada event log dimuat.")
         else:
             self._state = STATE_LOG_READY
             fp_short = log.fingerprint[:12]
             self.log_info_label.setText(
-                f"Log aktif: <b>{log.file_name}</b> | Cases: <b>{fmt_int(log.n_cases)}</b> | "
-                f"Events: <b>{fmt_int(log.n_events)}</b> | Activities: <b>{fmt_int(log.n_activities)}</b> | "
-                f"Fingerprint: <code>{fp_short}</code> | Gen ID: {self._log_generation_id}"
+                f"Log aktif: <b>{log.file_name}</b> &nbsp;|&nbsp; "
+                f"Cases: <b>{fmt_int(log.n_cases)}</b> &nbsp;|&nbsp; "
+                f"Events: <b>{fmt_int(log.n_events)}</b> &nbsp;|&nbsp; "
+                f"Activities: <b>{fmt_int(log.n_activities)}</b> &nbsp;|&nbsp; "
+                f"Fingerprint: <code>{fp_short}</code> &nbsp;|&nbsp; Gen ID: {self._log_generation_id}"
             )
             self.log_info_label.setToolTip(f"SHA-256 Log Fingerprint: {log.fingerprint}")
         self._sync_ui_state()
@@ -254,25 +341,32 @@ class DiscoveryPanel(AnalysisPanelBase):
         self.rendered = None
         self.evaluation = None
         self.time_label.setText("Discovery time: -")
-        self.marking_label.setText("Initial marking: - | Final marking: -")
+        self.marking_label.setText("Initial marking: -  |  Final marking: -")
         for c in (
             self.card_places,
             self.card_transitions,
             self.card_visible,
             self.card_silent,
             self.card_arcs,
-            self.card_soundness,
+        ):
+            c.set_value("-")
+        self.card_soundness.set_value("-")
+        self.soundness_badge.set_status("Not Evaluated", "neutral")
+        self.soundness_detail_label.setText(
+            "Menunggu evaluasi. Klik 'Check Soundness & Evaluate Model' setelah model discovery tersedia."
+        )
+        for qc in (
             self.card_fitness,
             self.card_precision,
             self.card_generalization,
             self.card_simplicity,
         ):
-            c.set_value("-")
+            qc.set_value("-")
         self.viewer.clear_view(
             "Belum ada model Petri net. Pilih algoritma lalu klik 'Run Discovery'."
         )
         self.diag_text.setPlainText(
-            "Jalankan 'Run Discovery' lalu 'Check Soundness & Evaluate Model' untuk melihat diagnostik."
+            "Jalankan 'Run Discovery' lalu 'Check Soundness & Evaluate Model' untuk melihat rincian diagnostik PM4Py."
         )
         self.interp_text.setPlainText("Belum ada evaluasi model.")
         self.experiment_updated.emit(None, None)
@@ -280,12 +374,22 @@ class DiscoveryPanel(AnalysisPanelBase):
     def _on_algorithm_changed(self) -> None:
         if self._busy:
             return
-        # Invalidasi model lama saat algoritma diganti agar hasil Alpha & Inductive tidak pernah tertukar.
         if self.discovery is not None or self.evaluation is not None:
             self._clear_model_and_eval()
             self._state = STATE_LOG_READY if self.log is not None else STATE_NO_LOG
             self._sync_ui_state()
             self.status_message.emit("Algoritma diubah; model sebelumnya dibersihkan.")
+
+    def _state_badge_variant(self, state: str) -> str:
+        if state in (STATE_DISCOVERY_COMPLETED, STATE_EVALUATION_COMPLETED):
+            return "success"
+        if state in (STATE_DISCOVERING, STATE_EVALUATING, STATE_LOG_READY):
+            return "info"
+        if state == STATE_PARTIAL_FAILURE:
+            return "warning"
+        if state == STATE_FAILED:
+            return "error"
+        return "neutral"
 
     def _sync_ui_state(self) -> None:
         has_log = self.log is not None
@@ -298,6 +402,8 @@ class DiscoveryPanel(AnalysisPanelBase):
         self.export_csv_btn.setEnabled(has_model and not self._busy)
         self.export_json_btn.setEnabled(has_model and not self._busy)
         self.export_pnml_btn.setEnabled(has_model and not self._busy)
+
+        self.state_badge.set_status(self._state, self._state_badge_variant(self._state))
         self.state_label.setText(f"Status: <b>{self._state}</b>")
 
         algo_key = self.algo_combo.currentData()
@@ -305,10 +411,7 @@ class DiscoveryPanel(AnalysisPanelBase):
             param_text = "Alpha Miner: pengaturan default PM4Py"
         else:
             param_text = "Inductive Miner: noise_threshold = 0.0 (baseline)"
-        self.config_label.setText(
-            f"Konfigurasi aktif: <b>{param_text}</b> | "
-            "Evaluasi PM4Py parameter default | Preprocessing deterministik (full log)."
-        )
+        self.config_label.setText(f"{param_text} · Evaluasi PM4Py default · Preprocessing full log")
 
     def run_discovery(self) -> None:
         if self._busy:
@@ -319,35 +422,36 @@ class DiscoveryPanel(AnalysisPanelBase):
 
         algo_key = self.algo_combo.currentData()
         gen_id = self._log_generation_id
-        self._busy = True
+        self._set_busy(True)
         self._clear_model_and_eval()
         self._state = STATE_DISCOVERING
         self._sync_ui_state()
-        self.viewer.clear_view("Menjalankan Process Discovery dengan PM4Py...")
-        self.status_message.emit(f"Menjalankan Process Discovery ({self.algo_combo.currentText()})...")
+        self.viewer.clear_view("Running discovery...")
+        self.status_message.emit(f"Running discovery ({self.algo_combo.currentText()})...")
 
         run_task(
             _discovery_task,
             self.log,
             algo_key,
             gen_id,
+            with_progress=True,
             on_success=self._on_discovery_done,
             on_error=self._on_discovery_error,
+            on_status=self.status_message.emit,
         )
 
     def _on_discovery_error(self, message: str) -> None:
-        self._busy = False
+        self._set_busy(False)
         self._clear_model_and_eval()
         self._state = STATE_FAILED
         self._sync_ui_state()
         self.viewer.show_error(message)
-        self.status_message.emit("Process Discovery gagal.")
+        self.status_message.emit("Failed: Process Discovery gagal.")
         QMessageBox.critical(self, "Discovery Gagal", message)
 
     def _on_discovery_done(self, payload) -> None:
         gen_id, discovery, rendered = payload
-        self._busy = False
-        # Validasi provenance: abaikan hasil worker usang bila dataset sudah berganti.
+        self._set_busy(False)
         if gen_id != self._log_generation_id or self.log is None:
             return
 
@@ -366,17 +470,16 @@ class DiscoveryPanel(AnalysisPanelBase):
         self.marking_label.setText(
             f"<b>Initial Marking:</b> {s.initial_marking_text} &nbsp;|&nbsp; "
             f"<b>Final Marking:</b> {s.final_marking_text} &nbsp;|&nbsp; "
-            f"<b>Run ID:</b> {discovery.run_id}"
+            f"<b>Run ID:</b> <code>{discovery.run_id}</code>"
         )
 
         if rendered.success:
             self.viewer.load_svg_bytes(rendered.svg_bytes, rendered.png_bytes)
         else:
-            # Kegagalan rendering tidak boleh menghilangkan hasil discovery yang valid.
             self.viewer.show_error(rendered.error_message)
 
         self.diag_text.setPlainText(
-            f"Discovery selesai.\n"
+            f"Discovery Completed.\n"
             f"- Algoritma: {discovery.algorithm_name} ({discovery.parameters})\n"
             f"- Dataset: {discovery.dataset_name} ({discovery.scope_label})\n"
             f"- Log Fingerprint: {discovery.log_fingerprint}\n"
@@ -385,11 +488,11 @@ class DiscoveryPanel(AnalysisPanelBase):
             f"- Waktu discovery: {discovery.discovery_time_s:.6f} detik\n\n"
             "Klik 'Check Soundness & Evaluate Model' untuk mengevaluasi soundness dan 4 dimensi kualitas."
         )
-        self.interp_text.setPlainText("Model ditemukan. Jalankan evaluasi untuk menghasilkan interpretasi.")
+        self.interp_text.setPlainText("Model ditemukan. Klik 'Check Soundness & Evaluate Model' untuk melihat interpretasi.")
         self._sync_ui_state()
         self.experiment_updated.emit(self.discovery, None)
         self.status_message.emit(
-            f"Discovery {discovery.algorithm_name} selesai dalam {discovery.discovery_time_s:.4f}s."
+            f"Completed: Discovery {discovery.algorithm_name} selesai dalam {discovery.discovery_time_s:.4f}s."
         )
 
     def run_evaluation(self) -> None:
@@ -403,19 +506,21 @@ class DiscoveryPanel(AnalysisPanelBase):
             )
             return
 
-        self._busy = True
+        self._set_busy(True)
         self._state = STATE_EVALUATING
         self.evaluation = None
-        for c in (
-            self.card_soundness,
+        self.card_soundness.set_value("...")
+        self.soundness_badge.set_status("Checking soundness...", "info")
+        self.soundness_detail_label.setText("Memeriksa soundness dan menghitung metrik kualitas via PM4Py...")
+        for qc in (
             self.card_fitness,
             self.card_precision,
             self.card_generalization,
             self.card_simplicity,
         ):
-            c.set_value("...")
+            qc.set_value("...")
         self._sync_ui_state()
-        self.status_message.emit(f"Mengevaluasi model {self.discovery.algorithm_name}...")
+        self.status_message.emit(f"Checking soundness & evaluating {self.discovery.algorithm_name}...")
 
         run_task(
             _evaluation_task,
@@ -423,29 +528,48 @@ class DiscoveryPanel(AnalysisPanelBase):
             with_progress=True,
             on_success=self._on_evaluation_done,
             on_error=self._on_evaluation_error,
-            on_status=self.status_message.emit,
+            on_status=self._on_eval_progress,
         )
 
+    def _on_eval_progress(self, msg: str) -> None:
+        # Konversi pesan internal ke status langkah yang konsisten dan jujur
+        if "soundness" in msg.lower():
+            label = "Checking soundness..."
+        elif "fitness" in msg.lower():
+            label = "Calculating fitness..."
+        elif "precision" in msg.lower():
+            label = "Calculating precision..."
+        elif "generalization" in msg.lower():
+            label = "Calculating generalization..."
+        elif "simplicity" in msg.lower():
+            label = "Calculating simplicity..."
+        else:
+            label = msg
+        self.state_badge.set_status(label, "info")
+        self.status_message.emit(label)
+
     def _on_evaluation_error(self, message: str) -> None:
-        self._busy = False
+        self._set_busy(False)
         self.evaluation = None
         self._state = STATE_FAILED
-        for c in (
-            self.card_soundness,
+        self.card_soundness.set_value("N/A", "#D97706")
+        self.soundness_badge.set_status("Failed", "error")
+        self.soundness_detail_label.setText(message)
+        for qc in (
             self.card_fitness,
             self.card_precision,
             self.card_generalization,
             self.card_simplicity,
         ):
-            c.set_value("N/A")
+            qc.set_metric_result(None, "N/A", message)
         self.diag_text.setPlainText(f"Evaluasi gagal: {message}")
         self._sync_ui_state()
-        self.status_message.emit("Evaluasi model gagal.")
+        self.status_message.emit("Failed: Evaluasi model gagal.")
         QMessageBox.critical(self, "Evaluasi Gagal", message)
 
     def _on_evaluation_done(self, payload) -> None:
         gen_id, run_id, evaluation = payload
-        self._busy = False
+        self._set_busy(False)
         if (
             gen_id != self._log_generation_id
             or self.discovery is None
@@ -456,18 +580,29 @@ class DiscoveryPanel(AnalysisPanelBase):
         self.evaluation = evaluation
         self._state = evaluation.overall_status
 
-        self.card_soundness.set_value(evaluation.soundness.status)
-        self.card_fitness.set_value(
-            "N/A" if evaluation.fitness.value is None else f"{evaluation.fitness.value:.4f}"
+        s = evaluation.soundness
+        if s.status == "Sound":
+            self.card_soundness.set_value("Sound", "#15803D")
+            self.soundness_badge.set_status("Sound", "success")
+        elif s.status == "Not Sound":
+            self.card_soundness.set_value("Not Sound", "#DC2626")
+            self.soundness_badge.set_status("Not Sound", "error")
+        else:
+            self.card_soundness.set_value("N/A", "#D97706")
+            self.soundness_badge.set_status("N/A", "warning")
+        self.soundness_detail_label.setText(s.interpretation)
+
+        self.card_fitness.set_metric_result(
+            evaluation.fitness.value, evaluation.fitness.status, evaluation.fitness.error_message
         )
-        self.card_precision.set_value(
-            "N/A" if evaluation.precision.value is None else f"{evaluation.precision.value:.4f}"
+        self.card_precision.set_metric_result(
+            evaluation.precision.value, evaluation.precision.status, evaluation.precision.error_message
         )
-        self.card_generalization.set_value(
-            "N/A" if evaluation.generalization.value is None else f"{evaluation.generalization.value:.4f}"
+        self.card_generalization.set_metric_result(
+            evaluation.generalization.value, evaluation.generalization.status, evaluation.generalization.error_message
         )
-        self.card_simplicity.set_value(
-            "N/A" if evaluation.simplicity.value is None else f"{evaluation.simplicity.value:.4f}"
+        self.card_simplicity.set_metric_result(
+            evaluation.simplicity.value, evaluation.simplicity.status, evaluation.simplicity.error_message
         )
 
         # Rincian Diagnostik
@@ -475,13 +610,13 @@ class DiscoveryPanel(AnalysisPanelBase):
             f"Run ID: {evaluation.run_id} | Algoritma: {evaluation.algorithm_name} | PM4Py: {evaluation.pm4py_version}",
             f"Status Evaluasi: {evaluation.overall_status}",
             "",
-            f"[Soundness] Status: {evaluation.soundness.status} (return_type={evaluation.soundness.raw_return_type}, {evaluation.soundness.duration_s:.3f}s)",
+            f"[Soundness] Status: {s.status} (return_type={s.raw_return_type}, {s.duration_s:.3f}s)",
         ]
-        if evaluation.soundness.error_message:
-            lines.append(f"  Alasan N/A: {evaluation.soundness.error_message}")
-        if evaluation.soundness.diagnostic_messages:
+        if s.error_message:
+            lines.append(f"  Alasan N/A: {s.error_message}")
+        if s.diagnostic_messages:
             lines.append("  Diagnostik Woflan:")
-            for msg in evaluation.soundness.diagnostic_messages:
+            for msg in s.diagnostic_messages:
                 lines.append(f"    - {msg}")
 
         for m in (
@@ -509,7 +644,7 @@ class DiscoveryPanel(AnalysisPanelBase):
         self._sync_ui_state()
         self.experiment_updated.emit(self.discovery, self.evaluation)
         self.status_message.emit(
-            f"Evaluasi {evaluation.algorithm_name} selesai ({evaluation.overall_status})."
+            f"Completed: Evaluasi {evaluation.algorithm_name} selesai ({evaluation.overall_status})."
         )
 
     # ---- Export Helpers ----

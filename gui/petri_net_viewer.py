@@ -18,6 +18,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gui.theme import TEXT_PRIMARY, make_icon
+
 
 class _ZoomableGraphicsView(QGraphicsView):
     """QGraphicsView dengan zoom mouse wheel dan drag-pan."""
@@ -26,6 +28,7 @@ class _ZoomableGraphicsView(QGraphicsView):
 
     def __init__(self, scene: QGraphicsScene, parent=None):
         super().__init__(scene, parent)
+        self.setObjectName("petriCanvas")
         self.setRenderHints(
             QPainter.RenderHint.Antialiasing
             | QPainter.RenderHint.SmoothPixmapTransform
@@ -58,7 +61,7 @@ class _ZoomableGraphicsView(QGraphicsView):
             self.set_zoom(1.0)
             return
         self.resetTransform()
-        self.fitInView(rect.adjusted(-20, -20, 20, 20), Qt.AspectRatioMode.KeepAspectRatio)
+        self.fitInView(rect.adjusted(-24, -24, 24, 24), Qt.AspectRatioMode.KeepAspectRatio)
         t = self.transform()
         self._zoom_factor = max(0.05, float(t.m11()))
         self.zoom_changed.emit(self._zoom_factor)
@@ -85,17 +88,39 @@ class PetriNetViewer(QWidget):
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(6)
+        root.setSpacing(8)
 
         # Toolbar kontrol viewer
         bar = QHBoxLayout()
-        self.zoom_in_btn = QPushButton("Zoom In (+)")
-        self.zoom_out_btn = QPushButton("Zoom Out (-)")
+        bar.setSpacing(6)
+        self.zoom_in_btn = QPushButton("Zoom In")
+        self.zoom_in_btn.setIcon(make_icon("zoom_in", TEXT_PRIMARY, 15))
+        self.zoom_in_btn.setToolTip("Perbesar tampilan Petri net (+25%)")
+
+        self.zoom_out_btn = QPushButton("Zoom Out")
+        self.zoom_out_btn.setIcon(make_icon("zoom_out", TEXT_PRIMARY, 15))
+        self.zoom_out_btn.setToolTip("Perkecil tampilan Petri net (-20%)")
+
         self.fit_btn = QPushButton("Fit to View")
-        self.reset_zoom_btn = QPushButton("Reset Zoom (100%)")
+        self.fit_btn.setIcon(make_icon("fit", TEXT_PRIMARY, 15))
+        self.fit_btn.setToolTip("Sesuaikan seluruh graf Petri net agar muat di area viewer")
+
+        self.reset_zoom_btn = QPushButton("Reset (100%)")
+        self.reset_zoom_btn.setIcon(make_icon("reset", TEXT_PRIMARY, 15))
+        self.reset_zoom_btn.setToolTip("Kembalikan skala tampilan ke 100%")
+
         self.zoom_label = QLabel("Zoom: 100%")
+        self.zoom_label.setObjectName("headerPill")
+        self.pan_hint = QLabel("Drag untuk pan · Scroll untuk zoom")
+        self.pan_hint.setObjectName("mutedText")
+
         self.export_png_btn = QPushButton("Export PNG...")
+        self.export_png_btn.setIcon(make_icon("export", TEXT_PRIMARY, 15))
+        self.export_png_btn.setToolTip("Simpan visualisasi Petri net sebagai gambar PNG")
+
         self.export_svg_btn = QPushButton("Export SVG...")
+        self.export_svg_btn.setIcon(make_icon("export", TEXT_PRIMARY, 15))
+        self.export_svg_btn.setToolTip("Simpan visualisasi Petri net sebagai vektor SVG")
 
         self.zoom_in_btn.clicked.connect(self.zoom_in)
         self.zoom_out_btn.clicked.connect(self.zoom_out)
@@ -110,6 +135,7 @@ class PetriNetViewer(QWidget):
             self.fit_btn,
             self.reset_zoom_btn,
             self.zoom_label,
+            self.pan_hint,
         ):
             bar.addWidget(w)
         bar.addStretch(1)
@@ -119,7 +145,7 @@ class PetriNetViewer(QWidget):
 
         self.scene = QGraphicsScene(self)
         self.view = _ZoomableGraphicsView(self.scene, self)
-        self.view.setMinimumHeight(280)
+        self.view.setMinimumHeight(330)
         self.view.zoom_changed.connect(self._on_zoom_changed)
         root.addWidget(self.view, 1)
 
@@ -130,20 +156,18 @@ class PetriNetViewer(QWidget):
 
         legend = QFrame()
         legend.setObjectName("petriLegend")
-        legend.setStyleSheet(
-            "#petriLegend{border:1px solid palette(mid);border-radius:4px;padding:4px;}"
-        )
         leg_layout = QVBoxLayout(legend)
-        leg_layout.setContentsMargins(8, 4, 8, 4)
+        leg_layout.setContentsMargins(10, 6, 10, 6)
         leg_lbl = QLabel(
             "<b>Legenda Petri Net:</b> "
-            "<b>Lingkaran</b> = Place (status/kondisi) | "
-            "<b>Kotak berlabel</b> = Visible Transition (aktivitas) | "
-            "<b>Kotak hitam kecil</b> = Silent Transition / τ (perutean internal) | "
-            "<b>Panah</b> = Arc (arah aliran token) | "
-            "<b>Titik/Angka Awal &amp; Akhir</b> = Initial Marking &amp; Final Marking."
+            "<b>Lingkaran</b> = Place (kondisi/status) &nbsp;|&nbsp; "
+            "<b>Kotak berlabel</b> = Visible Transition (aktivitas) &nbsp;|&nbsp; "
+            "<b>Kotak hitam kecil</b> = Silent Transition / τ (perutean internal) &nbsp;|&nbsp; "
+            "<b>Panah</b> = Arc (arah aliran token) &nbsp;|&nbsp; "
+            "<b>● / ■</b> = Initial Marking &amp; Final Marking."
         )
         leg_lbl.setWordWrap(True)
+        leg_lbl.setObjectName("mutedText")
         leg_layout.addWidget(leg_lbl)
         root.addWidget(legend)
 

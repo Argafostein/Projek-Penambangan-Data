@@ -4,10 +4,18 @@ from __future__ import annotations
 import pandas as pd
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView, QLabel, QSplitter, QTableView, QVBoxLayout, QWidget,
+    QAbstractItemView,
+    QComboBox,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QSplitter,
+    QTableView,
+    QVBoxLayout,
+    QWidget,
 )
 
-from gui.widgets import PandasModel, SearchableTable, fmt_int
+from gui.widgets import PandasModel, SearchableTable, SectionCard, build_page_header, fmt_int
 
 
 def _positions_from(evidence) -> set:
@@ -29,27 +37,39 @@ class CaseExplorer(QWidget):
         self.results: dict = {}
 
         root = QVBoxLayout(self)
-        root.addWidget(QLabel("<h2>Case Explorer</h2>"))
+        root.setContentsMargins(20, 16, 20, 20)
+        root.setSpacing(10)
 
+        root.addWidget(
+            build_page_header(
+                "Case Explorer",
+                "Telusuri daftar case dari seluruh log atau hasil analisis tertentu beserta trace event kronologis dan sorotan baris bukti.",
+            )
+        )
+
+        filter_card = SectionCard()
         top = QHBoxLayout()
-        top.addWidget(QLabel("Sumber daftar case:"))
+        top.setSpacing(10)
+        top.addWidget(QLabel("<b>Sumber daftar case:</b>"))
         self.source_combo = QComboBox()
         self.source_combo.currentIndexChanged.connect(self._load_source)
         top.addWidget(self.source_combo, 1)
-        root.addLayout(top)
+        filter_card.body.addLayout(top)
 
         self.info_label = QLabel("Belum ada log aktif.")
         self.info_label.setWordWrap(True)
-        root.addWidget(self.info_label)
+        self.info_label.setObjectName("mutedText")
+        filter_card.body.addWidget(self.info_label)
+        root.addWidget(filter_card)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
+        left_card = SectionCard("Daftar Case")
         self.case_table = SearchableTable("Cari case ID...")
         self.case_table.row_selected.connect(self._show_case)
-        splitter.addWidget(self.case_table)
+        left_card.body.addWidget(self.case_table)
+        splitter.addWidget(left_card)
 
-        right = QWidget()
-        rl = QVBoxLayout(right)
-        rl.setContentsMargins(0, 0, 0, 0)
+        right_card = SectionCard("Trace Kronologis Event")
         self.case_header = QLabel("Pilih case pada daftar di sebelah kiri.")
         self.case_header.setWordWrap(True)
         self.trace_model = PandasModel()
@@ -57,11 +77,13 @@ class CaseExplorer(QWidget):
         self.trace_view.setModel(self.trace_model)
         self.trace_view.setAlternatingRowColors(True)
         self.trace_view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.trace_view.verticalHeader().setDefaultSectionSize(28)
         self.trace_view.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.trace_view.horizontalHeader().setStretchLastSection(True)
-        rl.addWidget(self.case_header)
-        rl.addWidget(self.trace_view, 1)
-        splitter.addWidget(right)
+        right_card.body.addWidget(self.case_header)
+        right_card.body.addWidget(self.trace_view, 1)
+        splitter.addWidget(right_card)
+
         splitter.setStretchFactor(0, 2)
         splitter.setStretchFactor(1, 3)
         root.addWidget(splitter, 1)
@@ -108,7 +130,7 @@ class CaseExplorer(QWidget):
         self.case_header.setText("Pilih case pada daftar di sebelah kiri.")
         if self.log is None:
             self.case_table.clear()
-            self.info_label.setText("Belum ada log aktif.")
+            self.info_label.setText("Belum ada log aktif. Impor file XES / XES.GZ terlebih dahulu.")
             return
         res = self._current_result()
         if res is None:
@@ -141,5 +163,5 @@ class CaseExplorer(QWidget):
         self.trace_model.set_dataframe(trace)
         text = f"<b>Case {case_id}</b> - {fmt_int(len(trace))} event"
         if positions:
-            text += " (baris kuning = event bukti)"
+            text += " (baris sorotan kuning = event bukti)"
         self.case_header.setText(text)
