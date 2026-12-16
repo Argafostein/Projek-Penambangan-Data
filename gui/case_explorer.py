@@ -5,6 +5,7 @@ import pandas as pd
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QComboBox,
     QHBoxLayout,
     QHeaderView,
@@ -26,6 +27,18 @@ def _positions_from(evidence) -> set:
         found: set = set()
         for item in evidence:
             found |= _positions_from(item)
+        return found
+    return set()
+
+
+def _event_uids_from(evidence) -> set:
+    """Kumpulkan 'highlight_event_uids' dari bukti (dict atau list dict)."""
+    if isinstance(evidence, dict):
+        return {int(u) for u in evidence.get("highlight_event_uids", [])}
+    if isinstance(evidence, (list, tuple)):
+        found: set = set()
+        for item in evidence:
+            found |= _event_uids_from(item)
         return found
     return set()
 
@@ -70,6 +83,10 @@ class CaseExplorer(QWidget):
         splitter.addWidget(left_card)
 
         right_card = SectionCard("Trace Kronologis Event")
+        self.compare_orig_chk = QCheckBox("Bandingkan dengan trace asli (Original Log)")
+        self.compare_orig_chk.setVisible(False)
+        self.compare_orig_chk.toggled.connect(self._on_compare_toggled)
+        self._current_case_id = ""
         self.case_header = QLabel("Pilih case pada daftar di sebelah kiri.")
         self.case_header.setWordWrap(True)
         self.trace_model = PandasModel()
@@ -80,6 +97,7 @@ class CaseExplorer(QWidget):
         self.trace_view.verticalHeader().setDefaultSectionSize(28)
         self.trace_view.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.trace_view.horizontalHeader().setStretchLastSection(True)
+        right_card.body.addWidget(self.compare_orig_chk)
         right_card.body.addWidget(self.case_header)
         right_card.body.addWidget(self.trace_view, 1)
         splitter.addWidget(right_card)
@@ -150,18 +168,48 @@ class CaseExplorer(QWidget):
             )
         self.case_table.set_dataframe(df)
 
+    def _on_compare_toggled(self, _checked: bool) -> None:
+        if self._current_case_id:
+            self._show_case(self._current_case_id)
+
     def _show_case(self, case_id: str) -> None:
         if self.log is None or not case_id:
             return
-        trace = self.log.case_trace(case_id)
-        if trace.empty:
-            self.case_header.setText(f"Case {case_id} tidak ditemukan pada log aktif.")
-            return
+        self._current_case_id = str(case_id)
         res = self._current_result()
-        positions = _positions_from((res or {}).get("evidence", {}).get(case_id)) if res else set()
-        self.trace_model.highlight_rows = {i for i, p in enumerate(trace["position"]) if int(p) in positions}
+        filtered_log = res.get("filtered_log") if isinstance(res, dict) else None
+        has_filtered_scope = filtered_log is not None and res.get("scope_type") == "event"
+        self.compare_orig_chk.setVisible(has_filtered_scope)
+
+        target_log = self.log
+        scope_note = "Original Log"
+        if filtered_log is not None and not (has_filtered_scope and self.compare_orig_chk.isChecked()):
+            target_log = filtered_log
+            scope_note = filtered_log.source_label
+
+        # Ambil trace dari target_log termasuk event_uid bila ada untuk highlight akurat
+        sub_df = target_log.df[target_log.df["case_id"] == str(case_id)]
+        if sub_df.empty:
+            self.trace_model.highlight_rows = set()
+            self.trace_model.set_dataframe(pd.DataFrame())
+            self.case_header.setText(f"Case {case_id} tidak ditemukan pada {scope_note}.")
+            return
+
+        sub_df = sub_df.sort_values(["timestamp", "position"], kind="mergesort").reset_index(drop=True)
+        trace = target_log.case_trace(case_id)
+        ev_obj = (res or {}).get("evidence", {}).get(case_id) if res else None
+        uids = _event_uids_from(ev_obj)
+        positions = _positions_from(ev_obj)
+
+        if uids and "event_uid" in sub_df.columns:
+            self.trace_model.highlight_rows = {i for i, u in enumerate(sub_df["event_uid"]) if int(u) in uids}
+        elif positions:
+            self.trace_model.highlight_rows = {i for i, p in enumerate(trace["position"]) if int(p) in positions}
+        else:
+            self.trace_model.highlight_rows = set()
+
         self.trace_model.set_dataframe(trace)
-        text = f"<b>Case {case_id}</b> - {fmt_int(len(trace))} event"
-        if positions:
+        text = f"<b>Case {case_id}</b> ({scope_note}) — {fmt_int(len(trace))} event"
+        if self.trace_model.highlight_rows:
             text += " (baris sorotan kuning = event bukti)"
         self.case_header.setText(text)

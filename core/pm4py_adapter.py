@@ -122,4 +122,9 @@ def subset_log_by_cases(
         attributes=list(log.attributes),
         has_lifecycle=bool(sub_df["lifecycle"].notna().any()),
         has_resource=bool(sub_df["resource"].notna().any()),
+        source_label=suffix,
+        has_original_timezone=log.has_original_timezone,
+        has_amount_req=log.has_amount_req,
+        case_attributes=list(log.case_attributes),
+        event_attributes=list(log.event_attributes),
     )

@@ -42,6 +42,19 @@ Mendukung analisis event log umum (*Sepsis Cases*, *BPIC17*, maupun log `.xes` /
 - **F07 — Case Explorer & CSV Export:** Penelusuran trace kronologis per case dengan penyorotan baris pembukti (kuning) dan ekspor CSV ringkasan serta daftar case.
 - *Catatan General-Purpose:* Panel 11.7, 11.15 & 11.18, serta 11.22 ditandai sebagai **[Preset BPIC17]**; bila log lain (mis. Sepsis) dimuat, aplikasi tetap berjalan normal dan menampilkan penjelasan bahwa aktivitas preset BPIC17 tidak terdapat pada log aktif.
 
+### C. Fitur UAS BPIC2012 & Process Variants (General + UAS)
+- **Process Variants (`General Analysis -> Process Variants`):** Menghitung seluruh variasi urutan aktivitas lengkap per case, persentase, persentase kumulatif, drill-down ke Case Explorer, serta ekspor CSV.
+- **Bagian A — Event Log Filtering & Analysis (`A.1` s.d. `A.7`):**
+  - `A.1` Activity prefix `A_` + tombol **Save BPIC2012_A.xes** beserta validasi round-trip XES.
+  - `A.2` Lifecycle `COMPLETE` + daftar aktivitas yang hilang.
+  - `A.3` Case attribute `AMOUNT_REQ` `[10000, 20000]` inklusif + persentase `A_APPROVED`.
+  - `A.4` Case mengandung `A_APPROVED` (full trace) + daftar case ID tanpa `O_ACCEPTED`.
+  - `A.5` Start (`A_SUBMITTED`) & End (`A_DECLINED`) pada `BPIC2012_A.xes` + jumlah case `A_PREACCEPTED`.
+  - `A.6` Time filtering November 2011 berdasarkan **zona waktu asli** XML XES + jumlah case dengan event setelah November 2011.
+  - `A.7` Top 5 process variant + persentase `A_DECLINED`.
+- **Bagian B — Process Model Discovery:** Menjalankan **Alpha Miner**, **Heuristics Miner**, dan **Inductive Miner** pada `BPIC2012_A.xes`, tabel perbandingan struktur, visualisasi Petri Net dengan highlight `A_APPROVED`, `A_REGISTERED`, `A_ACTIVATED`, serta analisis hubungan struktural & reachability terbatas.
+- **Bagian C — Process Model Quality Comparison:** Tabel perbandingan `Soundness`, `Fitness`, `Precision`, `Generalization`, dan `Simplicity` (4 desimal di UI, presisi penuh pada ekspor CSV/JSON) serta interpretasi trade-off dinamis.
+
 ---
 
 ## 2. Arsitektur Proyek

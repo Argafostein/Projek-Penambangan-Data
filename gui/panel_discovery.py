@@ -22,6 +22,7 @@ from core.model_evaluation import DIMENSION_DEFINITIONS, EvaluationResult, evalu
 from core.petri_visualizer import RenderedPetriNet, render_petri_net
 from core.process_discovery import (
     ALGORITHM_ALPHA,
+    ALGORITHM_HEURISTICS,
     ALGORITHM_INDUCTIVE,
     DiscoveryResult,
     discover_petri_net,
@@ -124,6 +125,7 @@ class DiscoveryPanel(AnalysisPanelBase):
         self.algo_combo = QComboBox()
         self.algo_combo.setMinimumWidth(280)
         self.algo_combo.addItem("Alpha Miner (default)", ALGORITHM_ALPHA)
+        self.algo_combo.addItem("Heuristics Miner (default)", ALGORITHM_HEURISTICS)
         self.algo_combo.addItem("Inductive Miner (noise_threshold=0.0)", ALGORITHM_INDUCTIVE)
         self.algo_combo.currentIndexChanged.connect(self._on_algorithm_changed)
 

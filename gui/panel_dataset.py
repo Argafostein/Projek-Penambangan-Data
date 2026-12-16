@@ -96,12 +96,14 @@ class DatasetPanel(QWidget):
         self.card_cases = MetricCard("Jumlah case")
         self.card_events = MetricCard("Jumlah event")
         self.card_activities = MetricCard("Jumlah aktivitas unik")
+        self.card_variants = MetricCard("Process variant")
         self.card_lifecycle = MetricCard("lifecycle:transition")
         self.card_resource = MetricCard("org:resource")
         for c in (
             self.card_cases,
             self.card_events,
             self.card_activities,
+            self.card_variants,
             self.card_lifecycle,
             self.card_resource,
         ):
@@ -181,6 +183,11 @@ class DatasetPanel(QWidget):
         self.card_cases.set_value(fmt_int(log.n_cases))
         self.card_events.set_value(fmt_int(log.n_events))
         self.card_activities.set_value(fmt_int(log.n_activities))
+        try:
+            from core.variants import compute_variants
+            self.card_variants.set_value(fmt_int(compute_variants(log).total_variants))
+        except Exception:
+            self.card_variants.set_value("-")
         self.card_lifecycle.set_value("terdeteksi" if log.has_lifecycle else "tidak ada")
         self.card_resource.set_value("terdeteksi" if log.has_resource else "tidak ada")
         self.card_timerange.set_value(

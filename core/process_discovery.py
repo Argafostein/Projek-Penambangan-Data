@@ -13,10 +13,12 @@ from core.log_loader import LogData
 from core.pm4py_adapter import PreparedPM4PyLog, prepare_pm4py_log
 
 ALGORITHM_ALPHA = "alpha"
+ALGORITHM_HEURISTICS = "heuristics"
 ALGORITHM_INDUCTIVE = "inductive"
 
 ALGORITHM_LABELS = {
     ALGORITHM_ALPHA: "Alpha Miner",
+    ALGORITHM_HEURISTICS: "Heuristics Miner",
     ALGORITHM_INDUCTIVE: "Inductive Miner",
 }
 
@@ -126,6 +128,16 @@ def discover_petri_net(
         except Exception as exc:
             raise DiscoveryError(
                 f"Alpha Miner gagal dijalankan pada log '{prepared.dataset_name}': {exc}"
+            ) from exc
+        discovery_time_s = time.perf_counter() - t0
+    elif algorithm_key == ALGORITHM_HEURISTICS:
+        params = {"preset": "default (dependency_threshold=0.5, and_threshold=0.65, loop_two_threshold=0.5)"}
+        t0 = time.perf_counter()
+        try:
+            net, im, fm = pm4py.discover_petri_net_heuristics(prepared.df)
+        except Exception as exc:
+            raise DiscoveryError(
+                f"Heuristics Miner gagal dijalankan pada log '{prepared.dataset_name}': {exc}"
             ) from exc
         discovery_time_s = time.perf_counter() - t0
     else:
