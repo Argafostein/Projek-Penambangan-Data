@@ -1,6 +1,7 @@
 """Panel GUI Bagian A — Event Log Filtering & Analysis (A.1 sampai A.7)."""
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -465,11 +466,11 @@ class FilteringPanel(AnalysisPanelBase):
         if fid == "A.1":
             prefix = self.a1_prefix.text().strip() or "A_"
             sp.set_busy(True)
-            run_task(_filter_task, run_a1_activity_filter, self.log, prefix, generation_id=gen,
+            run_task(partial(_filter_task, run_a1_activity_filter, self.log, prefix, generation_id=gen),
                      on_success=self._on_filter_done, on_error=lambda m: self._on_filter_error(fid, m))
         elif fid == "A.2":
             sp.set_busy(True)
-            run_task(_filter_task, run_a2_lifecycle_filter, self.log, generation_id=gen,
+            run_task(partial(_filter_task, run_a2_lifecycle_filter, self.log, generation_id=gen),
                      on_success=self._on_filter_done, on_error=lambda m: self._on_filter_error(fid, m))
         elif fid == "A.3":
             lo = float(self.a3_min.value())
@@ -478,11 +479,11 @@ class FilteringPanel(AnalysisPanelBase):
                 QMessageBox.warning(self, "Parameter tidak valid", "Min AMOUNT_REQ tidak boleh > Max AMOUNT_REQ.")
                 return
             sp.set_busy(True)
-            run_task(_filter_task, run_a3_amount_req_filter, self.log, lo, hi, generation_id=gen,
+            run_task(partial(_filter_task, run_a3_amount_req_filter, self.log, lo, hi, generation_id=gen),
                      on_success=self._on_filter_done, on_error=lambda m: self._on_filter_error(fid, m))
         elif fid == "A.4":
             sp.set_busy(True)
-            run_task(_filter_task, run_a4_approved_without_o_accepted, self.log, generation_id=gen,
+            run_task(partial(_filter_task, run_a4_approved_without_o_accepted, self.log, generation_id=gen),
                      on_success=self._on_filter_done, on_error=lambda m: self._on_filter_error(fid, m))
         elif fid == "A.5":
             a_log = self.repository.a_only_log
@@ -497,16 +498,16 @@ class FilteringPanel(AnalysisPanelBase):
             s_act = self.a5_start.text().strip() or "A_SUBMITTED"
             e_act = self.a5_end.text().strip() or "A_DECLINED"
             sp.set_busy(True)
-            run_task(_filter_task, run_a5_start_end_filter, a_log, s_act, e_act, generation_id=gen,
+            run_task(partial(_filter_task, run_a5_start_end_filter, a_log, s_act, e_act, generation_id=gen),
                      on_success=self._on_filter_done, on_error=lambda m: self._on_filter_error(fid, m))
         elif fid == "A.6":
             sp.set_busy(True)
-            run_task(_filter_task, run_a6_time_filter_november_2011, self.log, generation_id=gen,
+            run_task(partial(_filter_task, run_a6_time_filter_november_2011, self.log, generation_id=gen),
                      on_success=self._on_filter_done, on_error=lambda m: self._on_filter_error(fid, m))
         elif fid == "A.7":
             k = int(self.a7_topk.value())
             sp.set_busy(True)
-            run_task(_filter_task, run_a7_top_variants_filter, self.log, k, generation_id=gen,
+            run_task(partial(_filter_task, run_a7_top_variants_filter, self.log, k, generation_id=gen),
                      on_success=self._on_filter_done, on_error=lambda m: self._on_filter_error(fid, m))
 
     def _on_filter_done(self, payload: tuple[int, FilterResult]) -> None:
