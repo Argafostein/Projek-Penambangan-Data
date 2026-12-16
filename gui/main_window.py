@@ -22,13 +22,18 @@ from PySide6.QtWidgets import (
 )
 
 from core.log_loader import LogData, load_log
+from core.log_repository import DatasetRepository
 from gui.case_explorer import CaseExplorer
 from gui.panel_1122 import Panel1122
 from gui.panel_base import AnalysisPanelBase
 from gui.panel_dataset import DatasetPanel
 from gui.panel_discovery import DiscoveryPanel
 from gui.panel_export import ExportPanel
+from gui.panel_filtering import FilteringPanel
+from gui.panel_model_comparison import ModelComparisonPanel
 from gui.panel_overview import OverviewPanel
+from gui.panel_uas_discovery import UasDiscoveryPanel
+from gui.panel_variants import VariantsPanel
 from gui.theme import APP_STYLESHEET, make_icon
 from gui.widgets import fmt_int
 from gui.workers import run_task, shutdown_tasks
@@ -67,6 +72,7 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1080, 680)
         self.log: LogData | None = None
         self._log_generation_id = 0
+        self.repository = DatasetRepository()
         self.results: dict = {}
         self._loading = False
 
@@ -78,7 +84,11 @@ class MainWindow(QMainWindow):
 
         self.dataset_panel = DatasetPanel()
         self.overview_panel = OverviewPanel()
+        self.variants_panel = VariantsPanel()
         self.discovery_panel = DiscoveryPanel()
+        self.filtering_panel = FilteringPanel(self.repository)
+        self.uas_discovery_panel = UasDiscoveryPanel(self.repository)
+        self.model_comparison_panel = ModelComparisonPanel(self.repository)
         self.panel_117 = load_external_panel("gui.panel_117", "Panel117", "Exercise 11.7")
         self.panel_1115 = load_external_panel("gui.panel_1115_1118", "Panel1115_1118", "Exercise 11.15 & 11.18")
         self.panel_1122 = Panel1122()
@@ -89,7 +99,12 @@ class MainWindow(QMainWindow):
             ("GENERAL ANALYSIS", "", None),
             ("Dataset & Status", "dataset", self.dataset_panel),
             ("Event Log Overview", "overview", self.overview_panel),
+            ("Process Variants", "overview", self.variants_panel),
             ("Process Discovery & Evaluation", "discovery", self.discovery_panel),
+            ("BPIC2012 — UAS", "", None),
+            ("A. Event Log Filtering & Analysis", "exercise", self.filtering_panel),
+            ("B. Process Model Discovery", "discovery", self.uas_discovery_panel),
+            ("C. Process Model Quality Comparison", "exercise", self.model_comparison_panel),
             ("BPIC17 EXERCISES", "", None),
             ("Exercise 11.7", "exercise", self.panel_117),
             ("Exercise 11.15 & 11.18", "exercise", self.panel_1115),
@@ -101,7 +116,11 @@ class MainWindow(QMainWindow):
         self.pages = [(label, widget) for label, _, widget in self.nav_entries if widget is not None]
         self.analysis_panels = [
             self.overview_panel,
+            self.variants_panel,
             self.discovery_panel,
+            self.filtering_panel,
+            self.uas_discovery_panel,
+            self.model_comparison_panel,
             self.panel_117,
             self.panel_1115,
             self.panel_1122,
@@ -203,6 +222,10 @@ class MainWindow(QMainWindow):
         self.dataset_panel.file_chosen.connect(self.load_file)
         self.discovery_panel.experiment_updated.connect(self.export_panel.set_experiment)
         self.discovery_panel.busy_changed.connect(self._on_discovery_busy)
+        self.filtering_panel.a_only_saved.connect(self.uas_discovery_panel.set_a_only_log)
+        self.uas_discovery_panel.models_updated.connect(self.model_comparison_panel.refresh)
+        self.uas_discovery_panel.busy_changed.connect(self._on_discovery_busy)
+        self.model_comparison_panel.busy_changed.connect(self._on_discovery_busy)
         for panel in self.analysis_panels:
             if hasattr(panel, "result_ready"):
                 panel.result_ready.connect(self.register_result)
@@ -284,10 +307,16 @@ class MainWindow(QMainWindow):
         self._loading = False
         self._log_generation_id += 1
         self.log = log
+        self.repository.set_original_log(log, self._log_generation_id)
         self.results = {}
         for panel in self.analysis_panels:
-            if panel is self.discovery_panel:
-                self.discovery_panel.set_log(log, generation_id=self._log_generation_id)
+            if panel in (
+                self.discovery_panel,
+                self.filtering_panel,
+                self.uas_discovery_panel,
+                self.model_comparison_panel,
+            ):
+                panel.set_log(log, generation_id=self._log_generation_id)
             elif hasattr(panel, "set_log"):
                 panel.set_log(log)
         self.explorer.set_log(log)
@@ -334,6 +363,7 @@ class MainWindow(QMainWindow):
             )
             return
         self.results = {}
+        self.repository.reset_filters()
         for panel in self.analysis_panels:
             if panel is not self.overview_panel and hasattr(panel, "reset"):
                 panel.reset()

@@ -28,12 +28,14 @@ class OverviewPanel(AnalysisPanelBase):
         self.card_cases = MetricCard("Total case")
         self.card_events = MetricCard("Total event")
         self.card_activities = MetricCard("Unique aktivitas")
+        self.card_variants = MetricCard("Process variant")
         self.card_range = MetricCard("Rentang waktu (UTC)")
         self.card_mean = MetricCard("Rata-rata cycle time")
         for c in (
             self.card_cases,
             self.card_events,
             self.card_activities,
+            self.card_variants,
             self.card_range,
             self.card_mean,
         ):
@@ -71,6 +73,7 @@ class OverviewPanel(AnalysisPanelBase):
             self.card_cases,
             self.card_events,
             self.card_activities,
+            self.card_variants,
             self.card_range,
             self.card_mean,
         ):
@@ -90,6 +93,7 @@ class OverviewPanel(AnalysisPanelBase):
         self.card_cases.set_value(fmt_int(ov.total_cases))
         self.card_events.set_value(fmt_int(ov.total_events))
         self.card_activities.set_value(fmt_int(ov.total_activities))
+        self.card_variants.set_value(fmt_int(ov.total_variants))
         self.card_range.set_value(
             f"{ov.first_timestamp:%Y-%m-%d %H:%M} s/d {ov.last_timestamp:%Y-%m-%d %H:%M}"
         )

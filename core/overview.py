@@ -8,6 +8,7 @@ import pandas as pd
 
 from core.cycle_time import case_durations_days
 from core.log_loader import LogData
+from core.variants import compute_variants
 
 
 @dataclass(eq=False)
@@ -16,6 +17,7 @@ class Overview:
     total_cases: int
     total_events: int
     total_activities: int
+    total_variants: int
     first_timestamp: pd.Timestamp
     last_timestamp: pd.Timestamp
     mean_cycle_days: Optional[float]
@@ -26,6 +28,7 @@ class Overview:
 def compute_overview(log: LogData) -> Overview:
     df = log.df
     durations = case_durations_days(df)
+    variants = compute_variants(log)
 
     case_table = (
         df.groupby("case_id", sort=False)
@@ -44,6 +47,7 @@ def compute_overview(log: LogData) -> Overview:
         total_cases=int(df["case_id"].nunique()),
         total_events=int(len(df)),
         total_activities=int(df["activity"].nunique()),
+        total_variants=variants.total_variants,
         first_timestamp=df["timestamp"].min(),
         last_timestamp=df["timestamp"].max(),
         mean_cycle_days=float(durations.mean()) if len(durations) else None,
